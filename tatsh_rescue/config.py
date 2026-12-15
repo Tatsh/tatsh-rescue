@@ -617,6 +617,8 @@ class VMSettings(_Model):
     """Seconds to wait until the machine has a shell prompt."""
     cpus: int = Field(default=2, gt=0)
     """Processors."""
+    hidden: bool = True
+    """Run the machine without a window (headless)."""
     memory: int = Field(default=4096, gt=0)
     """Memory in MiB."""
     name: str = 'rescue-test'

@@ -216,7 +216,9 @@ class FakeVBox:
             case ('controlvm', _, 'keyboardputstring', typed) if SELFTEST_COMMAND in typed:
                 with self.serial_log.open('a') as f:
                     f.write(self.results)
-            case ('controlvm', _, 'keyboardputstring', _) if self.ready:
+            case ('controlvm', _, 'keyboardputstring', typed) if self.ready and typed.startswith(
+                'n\n'
+            ):
                 self.serial_log.write_text(f'{READY_MARKER}\n')
             case _:
                 pass

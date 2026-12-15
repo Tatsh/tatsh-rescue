@@ -52,10 +52,12 @@ Procedure
 #. The disk is a VMDK descriptor that points at the drive (by its ``/dev/disk/by-id`` link) or at
    the test image. A drive is unmounted first, and your user gets read and write access to it
    until it is unplugged.
-#. The machine boots headless. The command types a probe on the console until the probe appears
-   on the serial port, then types the self-test command with its output on the serial port.
+#. The machine boots headless (with a window when ``vm.hidden`` is off, or with ``--no-hidden`` or
+   ``--debug``). The command types ``n`` (declining the vault prompt of the login hook) and a probe
+   on the console until the probe appears on the serial port, then types the self-test command
+   with its output on the serial port.
 #. The machine is powered off, unless ``--keep-running`` is given.
 
-``--memory``, ``--cpus``, and ``--name`` change the machine for one run. ``vm.boot_timeout`` and
+``--memory``, ``--cpus``, ``--hidden``, and ``--name`` change the machine for one run. ``vm.boot_timeout`` and
 ``vm.test_timeout`` limit the time the command waits, and every ``VBoxManage`` call has a time
 limit.

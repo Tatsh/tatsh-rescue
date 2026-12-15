@@ -169,13 +169,19 @@ async def test_power_off(vbox: FakeVBox, settings: Settings) -> None:
     assert vbox.vms['rescue-test']['VMState'] == 'poweroff'
 
 
-@pytest.mark.parametrize('keep_running', [False, True])
-async def test_run_selftest(vbox: FakeVBox, settings: Settings, *, keep_running: bool) -> None:
+@pytest.mark.parametrize(
+    ('hidden', 'keep_running', 'kind'), [(True, False, 'headless'), (False, True, 'gui')]
+)
+async def test_run_selftest(
+    vbox: FakeVBox, settings: Settings, kind: str, *, hidden: bool, keep_running: bool
+) -> None:
+    settings = settings.updated('vm', hidden=hidden)
     await ensure_vm(settings)
     result = await run_selftest(settings, keep_running=keep_running)
     assert result.ok
     assert result.passed == ('a', 'b')
     assert (vbox.vms['rescue-test']['VMState'] == 'running') is keep_running
+    assert ('startvm', 'rescue-test', '--type', kind) in vbox.calls
 
 
 async def test_run_selftest_no_shell(vbox: FakeVBox, settings: Settings) -> None:

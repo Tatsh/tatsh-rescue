@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from datetime import timedelta
 from functools import wraps
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 import json
 import logging
 import os
@@ -58,6 +58,10 @@ IMAGE_SETTINGS_PATH = Path('/') / IMAGE_SETTINGS
 """
 
 _STDERR_FD = 2
+
+
+def _setup_logging(*, debug: bool) -> None:
+    setup_logging(debug=debug, loggers={'niquests_cache': {}, 'tatsh_rescue': {}})
 
 
 @contextmanager
@@ -190,7 +194,45 @@ def _require_root() -> None:
         raise RescueError(msg)
 
 
-@click.group(context_settings={'help_option_names': ('-h', '--help')})
+def _enable_debug(
+    ctx: click.Context,
+    _: click.Parameter,
+    value: bool,  # ruff: ignore[boolean-type-hint-positional-argument]
+) -> None:
+    if value:
+        ctx.find_root().params['debug'] = True
+        _setup_logging(debug=True)
+
+
+def _add_debug_option(command: click.Command) -> None:
+    if not any(param.name == 'debug' for param in command.params):
+        command.params.append(
+            click.Option(
+                ('-d', '--debug'),
+                callback=_enable_debug,
+                expose_value=False,
+                help='Enable debug level logging.',
+                is_flag=True,
+            )
+        )
+
+
+class _DebugCommand(click.Command):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        _add_debug_option(self)
+
+
+class _DebugGroup(click.Group):
+    command_class = _DebugCommand
+    group_class = type
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        _add_debug_option(self)
+
+
+@click.group(cls=_DebugGroup, context_settings={'help_option_names': ('-h', '--help')})
 @click.option(
     '-c',
     '--config',
@@ -210,7 +252,7 @@ def main(
     debug: bool = False,
 ) -> None:
     """Build, write, maintain, and test a signed Gentoo rescue drive."""
-    setup_logging(debug=debug, loggers={'niquests_cache': {}, 'tatsh_rescue': {}})
+    _setup_logging(debug=debug)
     ctx.obj = _load(config, settings_json)
 
 
@@ -564,6 +606,11 @@ def vm_group() -> None:
 @_DRIVE_ARGUMENT
 @click.option('--cpus', type=click.IntRange(min=1), help='Processors of the test machine.')
 @click.option(
+    '--hidden/--no-hidden',
+    default=None,
+    help='Run the machine without a window. --debug implies --no-hidden.',
+)
+@click.option(
     '--keep-running', is_flag=True, help='Do not power off the machine after the self-test.'
 )
 @click.option('--memory', type=click.IntRange(min=256), help='Memory of the test machine in MiB.')
@@ -577,6 +624,7 @@ async def vm_test_command(
     memory: int | None = None,
     name: str | None = None,
     *,
+    hidden: bool | None = None,
     keep_running: bool = False,
 ) -> None:
     """
@@ -585,7 +633,9 @@ async def vm_test_command(
     The machine trusts the Secure Boot keys of this machine. Runs as the current user. The exit
     status is 1 when a check fails.
     """
-    settings = _settings(ctx, 'vm', cpus=cpus, memory=memory, name=name)
+    if hidden is None and ctx.find_root().params['debug']:
+        hidden = False
+    settings = _settings(ctx, 'vm', cpus=cpus, hidden=hidden, memory=memory, name=name)
     found = None if drive is None else await find_drive(settings.drives, drive)
     result = await boot_and_test(settings, found, keep_running=keep_running)
     for check in result.failed:

@@ -500,14 +500,16 @@ async def _serial_text(settings: Settings) -> str:
 
 async def run_selftest(settings: Settings, *, keep_running: bool = False) -> SelfTestResult:
     """
-    Boot the test machine headless, type the self-test into its console, and collect the result.
+    Boot the test machine, type the self-test into its console, and collect the result.
+
+    The machine has a window unless ``vm.hidden`` is set.
 
     Parameters
     ----------
     settings : Settings
-        Settings with the machine name, serial log, and time limits.
+        Settings with the machine name, window mode, serial log, and time limits.
     keep_running : bool
-        Do not power off the machine afterwards (to inspect it in its window).
+        Do not power off the machine afterwards.
 
     Returns
     -------
@@ -523,14 +525,15 @@ async def run_selftest(settings: Settings, *, keep_running: bool = False) -> Sel
     """  # ruff: ignore[docstring-extraneous-exception]
     name = settings.vm.name
     await anyio.Path(settings.vm.serial_log).unlink(missing_ok=True)
-    await _vbox('startvm', name, '--type', 'headless')
+    await _vbox('startvm', name, '--type', 'headless' if settings.vm.hidden else 'gui')
     try:
 
         async def ready() -> bool | None:
             if READY_MARKER in await _serial_text(settings):
                 return True
+            # The leading line declines the vault prompt of the login hook when it is shown.
             await _vbox(
-                'controlvm', name, 'keyboardputstring', f'echo {READY_MARKER} >/dev/ttyS0\n'
+                'controlvm', name, 'keyboardputstring', f'n\necho {READY_MARKER} >/dev/ttyS0\n'
             )
             return None
 

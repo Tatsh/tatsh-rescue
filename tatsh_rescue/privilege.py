@@ -50,6 +50,7 @@ async def run_as_root(settings: Settings, args: Sequence[str], *, debug: bool = 
         command = as_root(
             settings,
             sys.executable,
+            '-B',
             '-m',
             'tatsh_rescue',
             '--settings-json',

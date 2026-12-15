@@ -296,6 +296,12 @@ def test_update(runner: CliRunner, mocker: MockerFixture) -> None:
     }
 
 
+def test_update_debug_after_command(runner: CliRunner, mocker: MockerFixture) -> None:
+    update = mocker.patch('tatsh_rescue.main.update', return_value='SERIAL1')
+    assert runner.invoke(main, ['update', '--image', '-d']).exit_code == 0
+    assert update.call_args.kwargs['debug'] is True
+
+
 @pytest.mark.parametrize('command', ['sync', 'update', 'write'])
 def test_image_and_drive(runner: CliRunner, mocker: MockerFixture, command: str) -> None:
     update = mocker.patch('tatsh_rescue.main.update')
@@ -329,6 +335,28 @@ def test_vm_test_image(runner: CliRunner, mocker: MockerFixture) -> None:
     )
     assert runner.invoke(main, ['vm', 'test']).exit_code == 0
     assert boot.call_args.args[1] is None
+
+
+@pytest.mark.parametrize(
+    ('args', 'hidden'),
+    [
+        (['vm', 'test'], True),
+        (['vm', 'test', '--no-hidden'], False),
+        (['-d', 'vm', 'test'], False),
+        (['-d', 'vm', 'test', '--hidden'], True),
+        (['vm', '-d', 'test'], False),
+        (['vm', 'test', '--debug'], False),
+    ],
+)
+def test_vm_test_hidden(
+    runner: CliRunner, mocker: MockerFixture, args: list[str], *, hidden: bool
+) -> None:
+    boot = mocker.patch(
+        'tatsh_rescue.main.boot_and_test',
+        return_value=SelfTestResult(failed=(), passed=(), status=0),
+    )
+    assert runner.invoke(main, args).exit_code == 0
+    assert boot.call_args.args[0].vm.hidden is hidden
 
 
 def test_manifest(runner: CliRunner, mocker: MockerFixture, manifest: Manifest) -> None:

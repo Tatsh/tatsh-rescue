@@ -36,7 +36,13 @@ async def test_run_as_root(
     assert await run_as_root(settings, ('write', 'S'), debug=True) == 3
     command = seen['command']
     assert isinstance(command, list)
-    assert command[: len(prefix) + 3] == [*prefix, '/usr/bin/python3', '-m', 'tatsh_rescue']
+    assert command[: len(prefix) + 4] == [
+        *prefix,
+        '/usr/bin/python3',
+        '-B',
+        '-m',
+        'tatsh_rescue',
+    ]
     assert command[-3:] == ['--debug', 'write', 'S']
     assert seen['mode'] == 0o600
     assert isinstance(seen['settings'], dict)

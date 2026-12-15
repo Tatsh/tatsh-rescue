@@ -28,7 +28,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `secureboot keys`, `secureboot reset`, and `secureboot find-keys` manage shared Secure Boot keys.
 - `rescue load`, `rescue login`, `rescue vault open`, `rescue vault close`, `rescue dig`, and
   `rescue selftest` work in the running rescue system.
-- `vm test` runs a Secure Boot boot test and the self-test in VirtualBox.
+- `vm test` runs a Secure Boot boot test and the self-test in VirtualBox. `--no-hidden` (implied by
+  `--debug`) shows the machine in a window, and the vault prompt of the login hook is declined.
+- `-d` and `--debug` work after any command or group.
 - `known-hosts`, `drives`, `config`, and `manifest` commands.
 - Bash functions from `image.bash.functions` in the rescue system.
 - Step checklist with a spinner on a terminal, and time limits for commands that can stop
