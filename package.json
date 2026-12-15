@@ -1,7 +1,7 @@
 {
   "_wiswa": {
     "commandLine": "wiswa --skip-remote -q",
-    "lastRun": "2026-12-15T08:39:39Z",
+    "lastRun": "2026-12-15T09:59:15Z",
     "version": "0.6.2"
   },
   "contributors": ["Andrew Udvare <audvare@gmail.com>"],
@@ -40,7 +40,7 @@
     ],
     "useGitignore": true
   },
-  "description": "Build, write, maintain, and test signed Gentoo rescue drives with an encrypted key vault.",
+  "description": "Build, write, maintain, and test a signed Gentoo and systemd rescue drive with an encrypted key vault.",
   "devDependencies": {
     "@prettier/plugin-xml": "^3.4.2",
     "cspell": "^10.7.0",
@@ -53,7 +53,7 @@
   },
   "files": ["LICENSE.txt", "README.md", "man/tatsh-rescue.1"],
   "homepage": "https://tatsh.github.io/tatsh-rescue/",
-  "keywords": ["dm-verity", "gentoo", "luks", "rescue", "secure boot", "virtualbox"],
+  "keywords": ["dm-verity", "gentoo", "luks", "rescue", "secure boot", "systemd", "virtualbox"],
   "license": "MIT",
   "markdownlint-cli2": {
     "config": {

@@ -3,8 +3,8 @@ local utils = import 'utils.libjsonnet';
 {
   uses_user_defaults: true,
   // Project-specific
-  description: 'Build, write, maintain, and test signed Gentoo rescue drives with an encrypted key vault.',
-  keywords: ['dm-verity', 'gentoo', 'luks', 'rescue', 'secure boot', 'virtualbox'],
+  description: 'Build, write, maintain, and test a signed Gentoo and systemd rescue drive with an encrypted key vault.',
+  keywords: ['dm-verity', 'gentoo', 'luks', 'rescue', 'secure boot', 'systemd', 'virtualbox'],
   project_name: 'tatsh-rescue',
   version: '0.0.0',
   want_main: true,
@@ -41,6 +41,7 @@ local utils = import 'utils.libjsonnet';
           'niquests-cache': utils.latestPypiPackageVersionCaret('niquests-cache'),
           platformdirs: utils.latestPypiPackageVersionCaret('platformdirs'),
           pydantic: utils.latestPypiPackageVersionCaret('pydantic'),
+          rich: utils.latestPypiPackageVersionCaret('rich'),
         },
         group+: {
           tests+: {

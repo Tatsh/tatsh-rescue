@@ -44,10 +44,11 @@ dependencies = [
   'niquests>=3.21.3',
   'platformdirs>=4.14.9',
   'pydantic>=2.14.4',
+  'rich>=15.0.0',
   'typing-extensions>=4.16.0'
 ]
-description = 'Build, write, maintain, and test signed Gentoo rescue drives with an encrypted key vault.'
-keywords = ['dm-verity', 'gentoo', 'luks', 'rescue', 'secure boot', 'virtualbox']
+description = 'Build, write, maintain, and test a signed Gentoo and systemd rescue drive with an encrypted key vault.'
+keywords = ['dm-verity', 'gentoo', 'luks', 'rescue', 'secure boot', 'systemd', 'virtualbox']
 license = 'MIT'
 name = 'tatsh-rescue'
 readme = 'README.md'
