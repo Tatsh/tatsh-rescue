@@ -1,0 +1,41 @@
+<!-- markdownlint-configure-file {"MD024": { "siblings_only": true } } -->
+
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.1/), and this project
+adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [unreleased]
+
+### Added
+
+- `build` creates a verified Gentoo stage3 chroot, packages, a dm-verity root image, and a unified
+  kernel image, systemd-boot, and memtest86+ signed with the recovery key. Every file in the image
+  is generated from settings, and this program is installed into the image. The image supports
+  systemd only.
+- `write` writes the rescue layout to a USB drive or the test image, with in-place updates that do
+  not change the vault. The drive is found by its partition names, and copies made with `dd` work
+  the same.
+- `sync` saves the recovery material of the current machine into the vault, with Wi-Fi passwords
+  from KWallet and the source of this program.
+- `update` builds, then writes (and optionally syncs) the rescue drive.
+- `vault mount`, `vault unmount`, and `vault store-passphrase` manage the vault, with optional
+  keyring passphrases.
+- `secureboot keys`, `secureboot reset`, and `secureboot find-keys` manage shared Secure Boot keys.
+- `rescue load`, `rescue login`, `rescue vault open`, `rescue vault close`, `rescue dig`, and
+  `rescue selftest` work in the running rescue system.
+- `vm test` runs a Secure Boot boot test and the self-test in VirtualBox.
+- `known-hosts`, `drives`, `config`, and `manifest` commands.
+- Bash functions from `image.bash.functions` in the rescue system.
+- Step checklist with a spinner on a terminal, and time limits for commands that can stop
+  responding.
+- Settings from defaults, `config.toml`, and command line options.
+
+## [0.0.1] - 2026-00-00
+
+First version.
+
+[unreleased]: https://github.com/Tatsh/tatsh-rescue/compare/v0.0.0...HEAD
+[0.0.1]: https://github.com/Tatsh/tatsh-rescue/releases/tag/v0.0.0

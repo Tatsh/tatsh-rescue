@@ -1,0 +1,56 @@
+"""Typing helpers."""
+
+from __future__ import annotations
+
+from typing import Literal, NotRequired, TypedDict
+
+__all__ = ('FailurePhase', 'LsblkDevice', 'LsblkOutput', 'ResetPhase', 'SettingsSection')
+
+type FailurePhase = Literal['append', 'keys', 'restore']
+"""
+Step of a Secure Boot variable write that failed.
+
+:meta hide-value:
+"""
+type ResetPhase = Literal['done', 'dumped', 'rehearsed']
+"""
+How far a Secure Boot reset went.
+
+:meta hide-value:
+"""
+type SettingsSection = Literal['', 'build', 'drives', 'image', 'sync', 'vm']
+"""
+Section of the settings updated from command line options (empty for top-level settings).
+
+:meta hide-value:
+"""
+
+
+class LsblkDevice(TypedDict):
+    """A block device in ``lsblk --json`` output."""
+
+    children: NotRequired[list[LsblkDevice]]
+    """Partitions and other devices stacked on this one."""
+    mountpoints: list[str | None]
+    """Where the device is mounted."""
+    name: str
+    """Device path (``lsblk --paths``)."""
+    partlabel: str | None
+    """GPT partition name."""
+    partuuid: NotRequired[str | None]
+    """GPT partition UUID."""
+    serial: str | None
+    """Serial number of a disk."""
+    size: int
+    """Size in bytes (``lsblk --bytes``)."""
+    tran: str | None
+    """Transport of a disk, such as ``usb``."""
+    type: str
+    """Device type, such as ``disk`` or ``part``."""
+
+
+class LsblkOutput(TypedDict):
+    """Top level of ``lsblk --json`` output."""
+
+    blockdevices: list[LsblkDevice]
+    """Whole devices."""

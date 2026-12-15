@@ -1,0 +1,469 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+import json
+import logging
+
+import niquests
+import pytest
+
+from tatsh_rescue.devices import DriveNotFound
+from tatsh_rescue.errors import CommandFailed
+from tatsh_rescue.main import main
+from tatsh_rescue.progress import DisplayHandler, status, step
+from tatsh_rescue.rescue import CheckResult, LoadResult
+from tatsh_rescue.secureboot import KeyCheck, PrivateKeyMatch
+from tatsh_rescue.vm import SelfTestResult
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from click.testing import CliRunner
+    from pytest_mock import MockerFixture
+
+    from tatsh_rescue.build import Manifest
+    from tatsh_rescue.config import Settings
+    from tatsh_rescue.devices import Drive
+    from tatsh_rescue.typing import LsblkDevice
+
+
+def test_help(runner: CliRunner) -> None:
+    result = runner.invoke(main, ['--help'])
+    assert result.exit_code == 0
+    assert 'vault' in result.output
+
+
+def test_config_shows_settings(runner: CliRunner, isolated_config: Path) -> None:
+    isolated_config.write_text('[drives]\nserial = "A"\n', encoding='utf-8')
+    result = runner.invoke(main, ['config'])
+    assert result.exit_code == 0
+    assert json.loads(result.output)['drives']['serial'] == 'A'
+
+
+def test_config_falls_back_to_image_settings(
+    runner: CliRunner, isolated_config: Path, settings: Settings
+) -> None:
+    image = isolated_config.parent / 'image.json'
+    image.write_text(settings.updated('drives', serial='IMAGE').model_dump_json())
+    result = runner.invoke(main, ['config'])
+    assert json.loads(result.output)['drives']['serial'] == 'IMAGE'
+    isolated_config.write_text('[drives]\nserial = "USER"\n', encoding='utf-8')
+    result = runner.invoke(main, ['config'])
+    assert json.loads(result.output)['drives']['serial'] == 'USER'
+
+
+def test_invalid_config(runner: CliRunner, isolated_config: Path) -> None:
+    isolated_config.write_text('nope = 1\n', encoding='utf-8')
+    result = runner.invoke(main, ['config'])
+    assert result.exit_code == 1
+    assert result.output.startswith('Error: Invalid settings')
+
+
+def test_drives(runner: CliRunner, mocker: MockerFixture, lsblk_devices: list[LsblkDevice]) -> None:
+    mocker.patch('tatsh_rescue.main.block_devices', return_value=lsblk_devices)
+    result = runner.invoke(main, ['drives'])
+    assert result.exit_code == 0
+    lines = result.output.splitlines()
+    assert lines[0].startswith('* SERIAL1  /dev/sdb  32 GiB  rescue-esp, rescue-root')
+    assert lines[1].startswith('  OTHER')
+    assert lines[1].endswith('no GPT partition names')
+
+
+def test_drives_none(runner: CliRunner, mocker: MockerFixture) -> None:
+    mocker.patch('tatsh_rescue.main.block_devices', return_value=[])
+    result = runner.invoke(main, ['drives'])
+    assert result.output == 'No USB drives are plugged in.\n'
+
+
+def test_expected_error_has_no_traceback(runner: CliRunner, mocker: MockerFixture) -> None:
+    mocker.patch('tatsh_rescue.main.block_devices', side_effect=CommandFailed('lsblk', 2))
+    result = runner.invoke(main, ['drives'])
+    assert result.exit_code == 1
+    assert result.output == 'Error: `lsblk` exited with status 2.\n'
+
+
+def test_http_error_has_no_traceback(runner: CliRunner, mocker: MockerFixture) -> None:
+    mocker.patch('tatsh_rescue.main.block_devices', side_effect=niquests.HTTPError('down'))
+    result = runner.invoke(main, ['drives'])
+    assert result.exit_code == 1
+    assert result.output == 'Error: down\n'
+
+
+def test_unexpected_error_propagates(runner: CliRunner, mocker: MockerFixture) -> None:
+    mocker.patch('tatsh_rescue.main.block_devices', side_effect=KeyError('bug'))
+    result = runner.invoke(main, ['drives'])
+    assert isinstance(result.exception, KeyError)
+
+
+def test_vault_mount(
+    runner: CliRunner, mocker: MockerFixture, drive: Drive, tmp_path: Path
+) -> None:
+    find = mocker.patch('tatsh_rescue.main.find_drive', return_value=drive)
+    mount = mocker.patch('tatsh_rescue.main.mount_vault', return_value=tmp_path)
+    result = runner.invoke(
+        main, ['vault', 'mount', '--mount-point', str(tmp_path), '--keyring', '-r', 'SERIAL1']
+    )
+    assert result.exit_code == 0
+    assert result.output == f'{tmp_path}\n'
+    assert find.call_args.args[1] == 'SERIAL1'
+    settings = mount.call_args.args[0]
+    assert settings.drives.vault_mount == tmp_path
+    assert settings.drives.passphrase_from_keyring is True
+    assert mount.call_args.kwargs == {'read_only': True}
+
+
+def test_vault_mount_not_found(runner: CliRunner, mocker: MockerFixture) -> None:
+    mocker.patch('tatsh_rescue.main.find_drive', side_effect=DriveNotFound('No drive.'))
+    result = runner.invoke(main, ['vault', 'mount'])
+    assert result.exit_code == 1
+    assert result.output == 'Error: No drive.\n'
+
+
+def test_vault_unmount(runner: CliRunner, mocker: MockerFixture, tmp_path: Path) -> None:
+    unmount = mocker.patch('tatsh_rescue.main.unmount_vault')
+    result = runner.invoke(main, ['vault', 'unmount', '--mount-point', str(tmp_path)])
+    assert result.exit_code == 0
+    assert unmount.call_args.args[0].drives.vault_mount == tmp_path
+
+
+def test_vault_store_passphrase(runner: CliRunner, mocker: MockerFixture) -> None:
+    store = mocker.patch('tatsh_rescue.main.store_passphrase')
+    result = runner.invoke(main, ['vault', 'store-passphrase'], input='pw\npw\n')
+    assert result.exit_code == 0
+    assert store.call_args.args[1] == 'pw'
+    assert 'service tatsh-rescue, user vault' in result.output
+
+
+def test_settings_json(runner: CliRunner, settings: Settings, tmp_path: Path) -> None:
+    path = tmp_path / 'settings.json'
+    path.write_text(settings.model_dump_json(), encoding='utf-8')
+    result = runner.invoke(main, ['--settings-json', str(path), 'config'])
+    assert result.exit_code == 0
+    assert json.loads(result.output)['drives']['vault_mount'] == str(tmp_path / 'mnt')
+
+
+def test_settings_json_invalid(runner: CliRunner, tmp_path: Path) -> None:
+    path = tmp_path / 'settings.json'
+    path.write_text('{"nope": 1}', encoding='utf-8')
+    result = runner.invoke(main, ['--settings-json', str(path), 'config'])
+    assert result.exit_code == 1
+    assert result.output.startswith('Error: ')
+
+
+@pytest.mark.usefixtures('not_root')
+def test_root_command_reruns_as_root(runner: CliRunner, mocker: MockerFixture) -> None:
+    mocker.patch('tatsh_rescue.main.sys.argv', ['tatsh-rescue', '-d', 'build'])
+    run_as_root = mocker.patch('tatsh_rescue.main.run_as_root', return_value=4)
+    build = mocker.patch('tatsh_rescue.main.build')
+    result = runner.invoke(main, ['-d', 'build'])
+    assert result.exit_code == 4
+    assert run_as_root.call_args.args[1] == ['-d', 'build']
+    assert run_as_root.call_args.kwargs == {'debug': True}
+    build.assert_not_called()
+
+
+@pytest.mark.usefixtures('as_root')
+def test_build(
+    runner: CliRunner, mocker: MockerFixture, manifest: Manifest, tmp_path: Path
+) -> None:
+    build = mocker.patch('tatsh_rescue.main.build', return_value=manifest)
+    result = runner.invoke(
+        main, ['build', '--fresh', '--no-cache', '--work-dir', str(tmp_path / 'w')]
+    )
+    assert result.exit_code == 0
+    assert 'Built stage3-amd64-systemd' in result.output
+    assert f'Output is in {tmp_path / "w" / "out"}.' in result.output
+    assert build.call_args.kwargs == {'fresh': True}
+
+
+@pytest.mark.usefixtures('as_root')
+def test_progress_display(runner: CliRunner, mocker: MockerFixture, manifest: Manifest) -> None:
+    mocker.patch('tatsh_rescue.main.os.isatty', return_value=True)
+    seen: list[list[logging.Handler]] = []
+
+    def fake_build(*args: object, **kwargs: object) -> Manifest:
+        seen.append(logging.getLogger().handlers[:])
+        with step('Do a thing'):
+            status('working')
+            logging.getLogger('tatsh_rescue').info('Detail.')
+            logging.getLogger('tatsh_rescue').warning('Careful.')
+        return manifest
+
+    mocker.patch('tatsh_rescue.main.build', side_effect=fake_build)
+    result = runner.invoke(main, ['build'])
+    assert result.exit_code == 0
+    assert isinstance(seen[0][0], DisplayHandler)
+    assert not any(isinstance(h, DisplayHandler) for h in logging.getLogger().handlers)
+    assert 'Careful.' in result.output
+    assert 'Do a thing' in result.output
+
+
+@pytest.mark.usefixtures('as_root')
+@pytest.mark.parametrize(('typed', 'accepted'), [('SERIAL1\n', True), ('WRONG\n', False)])
+def test_write_drive(
+    runner: CliRunner,
+    mocker: MockerFixture,
+    drive: Drive,
+    manifest: Manifest,
+    typed: str,
+    *,
+    accepted: bool,
+) -> None:
+    mocker.patch('tatsh_rescue.main.find_drive', return_value=drive)
+
+    def fake_write(settings: Settings, found: Drive, confirm: Callable[[Drive], bool]) -> Manifest:
+        assert confirm(found) is accepted
+        return manifest
+
+    mocker.patch('tatsh_rescue.main.write_drive', side_effect=fake_write)
+    result = runner.invoke(main, ['write', 'SERIAL1'], input=typed)
+    assert result.exit_code == 0
+    assert 'does not have the rescue layout' in result.output
+    assert 'SERIAL1 has the build of 2026-12-15T00:00:00Z' in result.output
+
+
+@pytest.mark.usefixtures('as_root')
+def test_write_image(
+    runner: CliRunner, mocker: MockerFixture, drive: Drive, manifest: Manifest
+) -> None:
+    attach = mocker.patch('tatsh_rescue.main.attach_test_image')
+    attach.return_value.__aenter__.return_value = drive
+    write = mocker.patch('tatsh_rescue.main.write_drive', return_value=manifest)
+    result = runner.invoke(main, ['write', '--image'])
+    assert result.exit_code == 0
+    assert write.call_args.kwargs == {'image': True}
+
+
+@pytest.mark.usefixtures('as_root')
+def test_sync(runner: CliRunner, mocker: MockerFixture, drive: Drive, tmp_path: Path) -> None:
+    mocker.patch('tatsh_rescue.main.find_drive', return_value=drive)
+    sync = mocker.patch('tatsh_rescue.main.sync_vault')
+    result = runner.invoke(
+        main,
+        [
+            'sync',
+            '-n',
+            '--shared-dir',
+            str(tmp_path),
+            '--host-files-dir',
+            str(tmp_path / 'files'),
+            '--wallet-user',
+            'user',
+        ],
+    )
+    assert result.exit_code == 0
+    settings = sync.call_args.args[0]
+    assert settings.sync.wallet_user == 'user'
+    assert settings.sync.shared_dir == tmp_path
+    assert settings.sync.host_files_dir == tmp_path / 'files'
+    assert sync.call_args.kwargs == {'dry_run': True}
+
+
+def test_known_hosts(runner: CliRunner, mocker: MockerFixture, tmp_path: Path) -> None:
+    source = tmp_path / 'known_hosts'
+    source.write_text('', encoding='utf-8')
+    mocker.patch('tatsh_rescue.main.write_known_hosts', return_value=3)
+    result = runner.invoke(main, ['known-hosts', '--source', str(source)])
+    assert result.exit_code == 0
+    assert result.output.startswith('Wrote 3 keys to ')
+
+
+def test_update(runner: CliRunner, mocker: MockerFixture, drive: Drive) -> None:
+    update = mocker.patch('tatsh_rescue.main.update', return_value=drive)
+    result = runner.invoke(main, ['update', '--fresh', '--sync', '/dev/sdb'])
+    assert result.exit_code == 0
+    assert result.output == 'Updated SERIAL1.\n'
+    assert update.call_args.args[1] == '/dev/sdb'
+    assert update.call_args.kwargs == {
+        'debug': False,
+        'fresh': True,
+        'skip_build': False,
+        'sync': True,
+    }
+
+
+@pytest.mark.parametrize(('failed', 'code'), [((), 0), (('dns',), 1)])
+def test_vm_test(
+    runner: CliRunner, mocker: MockerFixture, drive: Drive, failed: tuple[str, ...], code: int
+) -> None:
+    mocker.patch('tatsh_rescue.main.find_drive', return_value=drive)
+    boot = mocker.patch(
+        'tatsh_rescue.main.boot_and_test',
+        return_value=SelfTestResult(failed=failed, passed=('a',), status=len(failed)),
+    )
+    result = runner.invoke(main, ['vm', 'test', '--memory', '2048', 'SERIAL1'])
+    assert result.exit_code == code
+    assert result.output.endswith(f'1 passed, {len(failed)} failed.\n')
+    assert ('FAIL dns' in result.output) is bool(failed)
+    assert boot.call_args.args[0].vm.memory == 2048
+    assert boot.call_args.args[1] is drive
+
+
+def test_vm_test_image(runner: CliRunner, mocker: MockerFixture) -> None:
+    boot = mocker.patch(
+        'tatsh_rescue.main.boot_and_test',
+        return_value=SelfTestResult(failed=(), passed=(), status=0),
+    )
+    assert runner.invoke(main, ['vm', 'test']).exit_code == 0
+    assert boot.call_args.args[1] is None
+
+
+def test_manifest(runner: CliRunner, mocker: MockerFixture, manifest: Manifest) -> None:
+    mocker.patch('tatsh_rescue.main.read_manifest', return_value=manifest)
+    result = runner.invoke(main, ['manifest'])
+    assert json.loads(result.output)['kernel'] == manifest.kernel
+
+
+@pytest.mark.usefixtures('as_root')
+def test_secureboot_keys(runner: CliRunner, mocker: MockerFixture, tmp_path: Path) -> None:
+    generate = mocker.patch(
+        'tatsh_rescue.main.generate_keys',
+        return_value=[KeyCheck(fingerprint='AA:BB', path=tmp_path / 'PK.crt', subject='CN=pk')],
+    )
+    result = runner.invoke(main, ['secureboot', 'keys', str(tmp_path)])
+    assert result.exit_code == 0
+    assert result.output == f'{tmp_path / "PK.crt"}: CN=pk (AA:BB)\n'
+    assert generate.call_args.args[1] == tmp_path
+    assert runner.invoke(main, ['secureboot', 'keys']).exit_code == 0
+    assert generate.call_args.args[1] == generate.call_args.args[0].sync.shared_dir
+
+
+@pytest.mark.usefixtures('as_root')
+@pytest.mark.parametrize(
+    ('phase', 'text'),
+    [('done', 'Done.'), ('dumped', 'Saved the current keys'), ('rehearsed', 'Rehearsal')],
+)
+def test_secureboot_reset(
+    runner: CliRunner, mocker: MockerFixture, tmp_path: Path, phase: str, text: str
+) -> None:
+    reset = mocker.patch('tatsh_rescue.main.reset', return_value=phase)
+    result = runner.invoke(
+        main, ['secureboot', 'reset', '--apply', '--host', 'name', str(tmp_path)]
+    )
+    assert result.exit_code == 0
+    assert text in result.output
+    assert reset.call_args.kwargs == {'apply': True, 'host': 'name'}
+
+
+@pytest.mark.usefixtures('as_root')
+def test_secureboot_find_keys(runner: CliRunner, mocker: MockerFixture) -> None:
+    find = mocker.patch(
+        'tatsh_rescue.main.find_private_keys',
+        return_value=[
+            PrivateKeyMatch(enrolled=None, fingerprint=None, path=Path('/a')),
+            PrivateKeyMatch(enrolled='PK: CN=pk', fingerprint='1234', path=Path('/b')),
+            PrivateKeyMatch(enrolled=None, fingerprint='5678', path=Path('/c')),
+        ],
+    )
+    result = runner.invoke(main, ['secureboot', 'find-keys'])
+    assert result.exit_code == 0
+    assert result.output.splitlines()[-3:] == [
+        'encrypted or unreadable  /a',
+        'MATCH 1234  /b  (PK: CN=pk)',
+        '      5678  /c',
+    ]
+    assert find.call_args.args[1] == (Path('/'),)
+
+
+@pytest.mark.usefixtures('as_root')
+@pytest.mark.parametrize('ssh_key', [True, False])
+def test_rescue_load(runner: CliRunner, mocker: MockerFixture, *, ssh_key: bool) -> None:
+    mocker.patch(
+        'tatsh_rescue.main.load_vault',
+        return_value=LoadResult(
+            known_hosts=('alpha',) if ssh_key else (),
+            skipped_profiles=('open',),
+            ssh_keys=('id_rsa', 'id_ed25519') if ssh_key else (),
+            wifi_profiles=2,
+        ),
+    )
+    result = runner.invoke(main, ['rescue', 'load'])
+    assert result.exit_code == 0
+    assert 'Loaded 2 Wi-Fi profiles.' in result.output
+    assert 'Skipped Wi-Fi profile open' in result.output
+    assert ('Loaded known hosts for alpha.' in result.output) is ssh_key
+    assert ('Loaded SSH keys: id_rsa, id_ed25519.' in result.output) is ssh_key
+    assert ('none of the configured SSH keys' in result.output) is not ssh_key
+
+
+@pytest.mark.usefixtures('not_root')
+def test_rescue_commands_need_root(runner: CliRunner) -> None:
+    for args in (['rescue', 'load'], ['rescue', 'vault', 'open'], ['rescue', 'vault', 'close']):
+        result = runner.invoke(main, args)
+        assert result.exit_code == 1
+        assert result.output == 'Error: This command must run as root.\n'
+
+
+@pytest.mark.usefixtures('as_root')
+def test_rescue_vault(runner: CliRunner, mocker: MockerFixture) -> None:
+    mocker.patch('tatsh_rescue.main.open_vault', return_value=Path('/vault'))
+    close = mocker.patch('tatsh_rescue.main.close_vault')
+    assert runner.invoke(main, ['rescue', 'vault', 'open']).output == '/vault\n'
+    assert runner.invoke(main, ['rescue', 'vault', 'close']).exit_code == 0
+    close.assert_called_once()
+
+
+@pytest.mark.usefixtures('as_root')
+@pytest.mark.parametrize(('answer', 'accepted'), [('y\n', True), ('\n', False)])
+def test_rescue_login(
+    runner: CliRunner, mocker: MockerFixture, tmp_path: Path, answer: str, *, accepted: bool
+) -> None:
+    mocker.patch('tatsh_rescue.main.LOGIN_MARKER', tmp_path / 'marker')
+    mocker.patch('tatsh_rescue.main.host_key_fingerprints', return_value=['256 SHA256:x (ED25519)'])
+    offer = mocker.patch('tatsh_rescue.main.offer_login', return_value='eval code\n')
+    result = runner.invoke(main, ['rescue', 'login'], input=answer)
+    assert result.exit_code == 0
+    assert 'SSH host key 256 SHA256:x (ED25519)' in result.output
+    assert result.output.endswith('eval code\n')
+    assert offer.call_args.kwargs == {'accept': accepted}
+
+
+@pytest.mark.usefixtures('not_root')
+def test_rescue_login_not_root(runner: CliRunner, mocker: MockerFixture, tmp_path: Path) -> None:
+    mocker.patch('tatsh_rescue.main.LOGIN_MARKER', tmp_path / 'marker')
+    offer = mocker.patch('tatsh_rescue.main.offer_login')
+    result = runner.invoke(main, ['rescue', 'login'])
+    assert not result.output
+    offer.assert_not_called()
+
+
+@pytest.mark.usefixtures('as_root')
+def test_rescue_login_once(runner: CliRunner, mocker: MockerFixture, tmp_path: Path) -> None:
+    (marker := tmp_path / 'marker').touch()
+    mocker.patch('tatsh_rescue.main.LOGIN_MARKER', marker)
+    offer = mocker.patch('tatsh_rescue.main.offer_login')
+    result = runner.invoke(main, ['rescue', 'login'])
+    assert not result.output
+    offer.assert_not_called()
+
+
+@pytest.mark.parametrize('short', [True, False])
+def test_rescue_dig(runner: CliRunner, mocker: MockerFixture, *, short: bool) -> None:
+    resolved = 'example.com: 192.0.2.1  -- link: eth0\n'
+    output = mocker.patch('tatsh_rescue.main.output', return_value=resolved)
+    args = ['rescue', 'dig', '+dnssec', 'example.com', *(['+short'] if short else [])]
+    result = runner.invoke(main, args)
+    assert result.exit_code == 0
+    assert 'ignored' in result.output
+    assert result.output.endswith('192.0.2.1\n' if short else resolved)
+    assert output.call_args.args[:2] == ('resolvectl', 'query')
+
+
+def test_rescue_dig_unsupported(runner: CliRunner) -> None:
+    result = runner.invoke(main, ['rescue', 'dig', '@192.0.2.53', 'example.com'])
+    assert result.exit_code == 1
+    assert 'Use resolvectl directly' in result.output
+
+
+@pytest.mark.parametrize(('passed', 'code'), [(True, 0), (False, 1)])
+def test_rescue_selftest(
+    runner: CliRunner, mocker: MockerFixture, code: int, *, passed: bool
+) -> None:
+    mocker.patch(
+        'tatsh_rescue.main.selftest',
+        return_value=[CheckResult(name='a', passed=True), CheckResult(name='b', passed=passed)],
+    )
+    result = runner.invoke(main, ['rescue', 'selftest'])
+    assert result.exit_code == code
+    assert result.output == f'PASS a\n{"PASS" if passed else "FAIL"} b\n'

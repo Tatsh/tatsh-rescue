@@ -1,0 +1,46 @@
+Testing in VirtualBox
+=====================
+
+.. code-block:: shell
+
+   tatsh-rescue vm test /dev/sdX
+   tatsh-rescue write --image && tatsh-rescue vm test
+
+``vm test`` boots the drive, or the test image without a drive argument, in a VirtualBox machine
+and runs ``tatsh-rescue rescue selftest`` inside the rescue system. It runs as your user because
+VirtualBox machines belong to a user.
+
+Checks
+------
+
+The machine trusts exactly the Secure Boot keys of the machine that runs the test. PK, KEK, db,
+and dbx are copied into the NVRAM of the test machine, and Secure Boot is turned on. A rescue
+system that boots therefore has signatures this machine accepts.
+
+The self-test checks:
+
+* Secure Boot is on and dm-verity verifies the root file system.
+* The root is an overlay and, with ``image.esp_read_only``, the EFI system partition is mounted
+  read-only.
+* No systemd unit failed and the host name is ``image.hostname``.
+* The services in ``image.enable_services`` run and those in ``image.disable_services`` do not.
+* SSH host keys exist (with ``image.generate_ssh_host_keys``).
+* Every command in ``image.selftest_commands`` is installed.
+
+The command lists failures and exits with status 1 when any check fails.
+
+Procedure
+---------
+
+#. The machine (``vm.name``) is created when missing, and its first serial port writes to
+   ``vm.serial_log``.
+#. The disk is a VMDK descriptor that points at the drive (by its ``/dev/disk/by-id`` link) or at
+   the test image. A drive is unmounted first, and your user gets read and write access to it
+   until it is unplugged.
+#. The machine boots headless. The command types a probe on the console until the probe appears
+   on the serial port, then types the self-test command with its output on the serial port.
+#. The machine is powered off, unless ``--keep-running`` is given.
+
+``--memory``, ``--cpus``, and ``--name`` change the machine for one run. ``vm.boot_timeout`` and
+``vm.test_timeout`` limit the time the command waits, and every ``VBoxManage`` call has a time
+limit.
