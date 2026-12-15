@@ -260,6 +260,18 @@ def test_sync(runner: CliRunner, mocker: MockerFixture, drive: Drive, tmp_path: 
     assert sync.call_args.kwargs == {'dry_run': True}
 
 
+@pytest.mark.usefixtures('as_root')
+def test_sync_image(runner: CliRunner, mocker: MockerFixture, drive: Drive) -> None:
+    attach = mocker.patch('tatsh_rescue.main.attach_test_image')
+    attach.return_value.__aenter__.return_value = drive
+    find = mocker.patch('tatsh_rescue.main.find_drive')
+    sync = mocker.patch('tatsh_rescue.main.sync_vault')
+    result = runner.invoke(main, ['sync', '--image'])
+    assert result.exit_code == 0
+    assert sync.call_args.args[1] is drive
+    find.assert_not_called()
+
+
 def test_known_hosts(runner: CliRunner, mocker: MockerFixture, tmp_path: Path) -> None:
     source = tmp_path / 'known_hosts'
     source.write_text('', encoding='utf-8')
@@ -269,8 +281,8 @@ def test_known_hosts(runner: CliRunner, mocker: MockerFixture, tmp_path: Path) -
     assert result.output.startswith('Wrote 3 keys to ')
 
 
-def test_update(runner: CliRunner, mocker: MockerFixture, drive: Drive) -> None:
-    update = mocker.patch('tatsh_rescue.main.update', return_value=drive)
+def test_update(runner: CliRunner, mocker: MockerFixture) -> None:
+    update = mocker.patch('tatsh_rescue.main.update', return_value='SERIAL1')
     result = runner.invoke(main, ['update', '--fresh', '--sync', '/dev/sdb'])
     assert result.exit_code == 0
     assert result.output == 'Updated SERIAL1.\n'
@@ -278,9 +290,19 @@ def test_update(runner: CliRunner, mocker: MockerFixture, drive: Drive) -> None:
     assert update.call_args.kwargs == {
         'debug': False,
         'fresh': True,
+        'image': False,
         'skip_build': False,
         'sync': True,
     }
+
+
+@pytest.mark.parametrize('command', ['sync', 'update', 'write'])
+def test_image_and_drive(runner: CliRunner, mocker: MockerFixture, command: str) -> None:
+    update = mocker.patch('tatsh_rescue.main.update')
+    result = runner.invoke(main, [command, '--image', '/dev/sdb'])
+    assert result.exit_code == 2
+    assert 'Give DRIVE or --image, not both.' in result.output
+    update.assert_not_called()
 
 
 @pytest.mark.parametrize(('failed', 'code'), [((), 0), (('dns',), 1)])

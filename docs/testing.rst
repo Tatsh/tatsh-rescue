@@ -10,6 +10,21 @@ Testing in VirtualBox
 and runs ``tatsh-rescue rescue selftest`` inside the rescue system. It runs as your user because
 VirtualBox machines belong to a user.
 
+Test image
+----------
+
+The test image (``vm.test_image``) is a sparse file of ``vm.test_image_size`` bytes that stands in
+for a USB drive. ``write``, ``sync``, and ``update`` take ``--image`` to attach it as a loop device
+and use it in place of a drive. Test a full run before writing a USB drive:
+
+.. code-block:: shell
+
+   tatsh-rescue update --image --sync
+   tatsh-rescue vm test
+
+The first ``write`` to a new image prompts for the serial number ``test-image`` and a vault
+passphrase.
+
 Checks
 ------
 

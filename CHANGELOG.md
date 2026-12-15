@@ -21,6 +21,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `sync` saves the recovery material of the current machine into the vault, with Wi-Fi passwords
   from KWallet and the source of this program.
 - `update` builds, then writes (and optionally syncs) the rescue drive.
+- `write`, `sync`, and `update` take `--image` to use the VirtualBox test image in place of a USB
+  drive.
 - `vault mount`, `vault unmount`, and `vault store-passphrase` manage the vault, with optional
   keyring passphrases.
 - `secureboot keys`, `secureboot reset`, and `secureboot find-keys` manage shared Secure Boot keys.

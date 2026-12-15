@@ -277,6 +277,12 @@ def _confirm_erase(drive: Drive) -> bool:
 _DRIVE_ARGUMENT = click.argument('drive', required=False)
 
 
+def _check_image_or_drive(drive: str | None, *, image: bool) -> None:
+    if image and drive is not None:
+        msg = 'Give DRIVE or --image, not both.'
+        raise click.UsageError(msg)
+
+
 @main.command('write')
 @_DRIVE_ARGUMENT
 @click.option('--image', is_flag=True, help='Write the VirtualBox test image instead of a drive.')
@@ -292,6 +298,7 @@ async def write_command(
     updated and its vault is not changed. Any other drive is erased after its serial number is
     typed, and a new vault passphrase is prompted for. Runs as root.
     """
+    _check_image_or_drive(drive, image=image)
     settings = _settings(ctx)
     await _as_root_if_needed(ctx, settings)
     if image:
@@ -318,6 +325,7 @@ async def write_command(
     help='Directory merged into the vault root (shared keys).',
     type=click.Path(file_okay=False, path_type=Path),
 )
+@click.option('--image', is_flag=True, help='Save into the vault of the VirtualBox test image.')
 @click.option('--wallet-user', help='Desktop user whose KWallet has the Wi-Fi passwords.')
 @click.pass_context
 @_async_command(progress=True)
@@ -329,9 +337,10 @@ async def sync_command(
     wallet_user: str | None = None,
     *,
     dry_run: bool = False,
+    image: bool = False,
 ) -> None:
     """
-    Save the recovery material of this machine into the vault of DRIVE.
+    Save the recovery material of this machine into the vault of DRIVE or of the test image.
 
     LUKS headers, partition tables, Secure Boot variables, the etckeeper history, SSH host keys,
     selected /etc files, and Wi-Fi profiles are copied. Files in the vault are never deleted. Runs
@@ -340,8 +349,13 @@ async def sync_command(
     settings = _settings(
         ctx, 'sync', host_files_dir=host_files_dir, shared_dir=shared_dir, wallet_user=wallet_user
     )
+    _check_image_or_drive(drive, image=image)
     await _as_root_if_needed(ctx, settings)
-    await sync_vault(settings, await find_drive(settings.drives, drive), dry_run=dry_run)
+    if image:
+        async with attach_test_image(settings) as found:
+            await sync_vault(settings, found, dry_run=dry_run)
+    else:
+        await sync_vault(settings, await find_drive(settings.drives, drive), dry_run=dry_run)
 
 
 @main.command('known-hosts')
@@ -366,6 +380,7 @@ async def known_hosts_command(ctx: click.Context, source: Path) -> None:
 @click.option(
     '--fresh', is_flag=True, help='Delete the chroot and output and start from a new stage3.'
 )
+@click.option('--image', is_flag=True, help='Write the VirtualBox test image instead of a drive.')
 @click.option('--skip-build', is_flag=True, help='Write the last build without building.')
 @click.option('--sync', 'sync_', is_flag=True, help='Also save this machine into the vault.')
 @click.pass_context
@@ -375,23 +390,26 @@ async def update_command(
     drive: str | None = None,
     *,
     fresh: bool = False,
+    image: bool = False,
     skip_build: bool = False,
     sync_: bool = False,
 ) -> None:
     """
-    Build, then write DRIVE (by default the USB drive with the rescue layout).
+    Build, then write DRIVE (by default the USB drive with the rescue layout) or the test image.
 
     The test machine is powered off first. Steps that need root run through sudo.
     """
-    found = await update(
+    _check_image_or_drive(drive, image=image)
+    serial = await update(
         _settings(ctx),
         drive,
         debug=ctx.find_root().params['debug'],
         fresh=fresh,
+        image=image,
         skip_build=skip_build,
         sync=sync_,
     )
-    click.echo(f'Updated {found.serial}.')
+    click.echo(f'Updated {serial}.')
 
 
 @main.group('vault')
