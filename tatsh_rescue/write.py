@@ -298,7 +298,7 @@ async def write_drive(
         with paused():
             accepted = confirm_erase(drive)
         if not accepted:
-            msg = f'Erasing {drive.serial} was declined. Nothing was written.'
+            msg = f'Erasing {drive.serial} was declined. The drive was not written.'
             raise WriteError(msg)
         with step('Partition the drive and create the vault'):
             drive = await _partition(settings, drive, manifest)

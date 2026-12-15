@@ -334,8 +334,8 @@ async def sync_command(
     Save the recovery material of this machine into the vault of DRIVE.
 
     LUKS headers, partition tables, Secure Boot variables, the etckeeper history, SSH host keys,
-    selected /etc files, and Wi-Fi profiles are copied. Nothing in the vault is deleted. Runs as
-    root.
+    selected /etc files, and Wi-Fi profiles are copied. Files in the vault are never deleted. Runs
+    as root.
     """
     settings = _settings(
         ctx, 'sync', host_files_dir=host_files_dir, shared_dir=shared_dir, wallet_user=wallet_user

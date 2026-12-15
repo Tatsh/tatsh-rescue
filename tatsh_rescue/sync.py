@@ -94,7 +94,7 @@ async def _disks(drive: Drive, host: Path) -> None:
         try:
             table = await output('sfdisk', '--dump', name)
         except CommandFailed:
-            log.debug('`%s` has no partition table.', name)
+            log.debug('`%s` does not have a partition table.', name)
             continue
         await (disks / f'{Path(name).name}.sfdisk').write_text(table, encoding='utf-8')
     await (disks / 'lsblk.txt').write_text(
@@ -209,7 +209,7 @@ async def _rsync(source: str, dest: str, *extra: str, dry_run: bool) -> None:
 
 async def sync_vault(settings: Settings, drive: Drive, *, dry_run: bool = False) -> None:
     """
-    Copy this machine's recovery material into a drive's vault. Nothing in the vault is deleted.
+    Copy the recovery material of this machine into the vault. Files in the vault are never deleted.
 
     :py:attr:`~tatsh_rescue.config.SyncSettings.shared_dir` is merged into the vault root and
     :py:attr:`~tatsh_rescue.config.SyncSettings.host_files_dir` into ``<host>/files``. Must run as

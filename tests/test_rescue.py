@@ -83,7 +83,7 @@ async def test_boot_vault_partition(
     with pytest.raises(RescueError, match='No partition has the UUID'):
         await boot_vault_partition(settings)
     _boot_variable(settings)
-    with pytest.raises(RescueError, match='/dev/sdb has no `other` partition'):
+    with pytest.raises(RescueError, match='/dev/sdb does not have a `other` partition'):
         await boot_vault_partition(settings.updated('drives', vault_label='other'))
 
 

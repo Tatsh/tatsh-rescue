@@ -381,12 +381,12 @@ async def by_id_link(drive: Drive, directory: Path = BY_ID_DIR) -> Path:
     Raises
     ------
     VMError
-        If the drive has no such link.
+        If the directory does not have a ``usb-`` link to the drive.
     """
     async for link in anyio.Path(directory).glob('usb-*'):
         if Path(await link.resolve()) == drive.device:
             return Path(link)
-    msg = f'{drive.device} has no usb-* link in {directory}.'
+    msg = f'{directory} does not have a usb-* link to {drive.device}.'
     raise VMError(msg)
 
 

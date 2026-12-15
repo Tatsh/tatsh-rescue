@@ -71,8 +71,8 @@ def parse_listing(lines: Iterable[str]) -> dict[str, str | None]:
     Parameters
     ----------
     lines : Iterable[str]
-        Output lines: mode, owner, size, date, time, then the path and, for a symbolic link,
-        ``-> target``.
+        Output lines, each with the mode, owner, size, date, time, path, and (for a symbolic
+        link) ``-> target``.
 
     Returns
     -------

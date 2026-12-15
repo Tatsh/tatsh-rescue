@@ -1,9 +1,9 @@
 Getting started
 ===============
 
-This page goes from nothing to a tested rescue drive. One machine, the *seeding machine*, builds
-the system and creates the shared keys. Every other machine only saves its recovery material into
-the vault.
+This page goes from an empty setup to a tested rescue drive. One machine, the *seeding machine*,
+builds the system and creates the shared keys. Every other machine only saves its recovery
+material into the vault.
 
 Requirements
 ------------

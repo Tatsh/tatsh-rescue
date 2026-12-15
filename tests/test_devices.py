@@ -75,7 +75,7 @@ def test_busy_partition(lsblk_devices: list[LsblkDevice]) -> None:
 
 def test_partition_missing() -> None:
     drive = Drive(device=Path('/dev/sdx'), serial='S', size=1)
-    with pytest.raises(DriveNotFound, match='has no `rescue-vault` partition'):
+    with pytest.raises(DriveNotFound, match='does not have a `rescue-vault` partition'):
         drive.partition('rescue-vault')
 
 

@@ -121,7 +121,7 @@ async def boot_vault_partition(settings: Settings) -> Path:
     Raises
     ------
     RescueError
-        If the system did not boot through systemd-boot or the drive has no vault.
+        If the system did not boot through systemd-boot or the drive does not have a vault.
     """
     variable = anyio.Path(settings.secure_boot.efivars_dir / BOOT_PARTITION_VARIABLE)
     if not await variable.is_file():
@@ -136,7 +136,7 @@ async def boot_vault_partition(settings: Settings) -> Path:
     for parent, part in pairs:
         if parent is disk and part['partlabel'] == settings.drives.vault_label:
             return Path(part['name'])
-    msg = f'{disk["name"]} has no `{settings.drives.vault_label}` partition.'
+    msg = f'{disk["name"]} does not have a `{settings.drives.vault_label}` partition.'
     raise RescueError(msg)
 
 
@@ -186,7 +186,7 @@ async def _load_ssh(settings: Settings, vault: Path) -> tuple[list[str], list[st
     for name in settings.image.ssh_keys:
         key = anyio.Path(vault / settings.image.vault_ssh_dir / name)
         if not await key.is_file():
-            log.warning('The vault has no SSH key `%s`.', name)
+            log.warning('The vault does not have the SSH key `%s`.', name)
             continue
         await (ssh / name).write_bytes(await key.read_bytes())
         await (ssh / name).chmod(0o600)

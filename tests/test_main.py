@@ -453,7 +453,7 @@ def test_rescue_dig(runner: CliRunner, mocker: MockerFixture, *, short: bool) ->
 def test_rescue_dig_unsupported(runner: CliRunner) -> None:
     result = runner.invoke(main, ['rescue', 'dig', '@192.0.2.53', 'example.com'])
     assert result.exit_code == 1
-    assert 'Use resolvectl directly' in result.output
+    assert 'Run `resolvectl query [-t TYPE] NAME` directly' in result.output
 
 
 @pytest.mark.parametrize(('passed', 'code'), [(True, 0), (False, 1)])

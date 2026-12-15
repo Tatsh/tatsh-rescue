@@ -315,7 +315,7 @@ async def latest_stage3(
     Raises
     ------
     BuildError
-        If the list has no stage3 of the flavour.
+        If the list does not include a stage3 of the flavour.
     """
     flavour = settings.build.stage3_flavour
     name = f'latest-stage3-{flavour}.txt'
@@ -487,7 +487,8 @@ async def _stage3(settings: Settings, stage3: str, gnupg_home: Path, *, fresh: b
             m for m in mounts.splitlines() if Path(m).is_relative_to(build_settings.chroot)
         ]:
             msg = (
-                f'Mounted under `{build_settings.chroot}`: {", ".join(under)}. Nothing was deleted.'
+                f'Mounted under `{build_settings.chroot}`: {", ".join(under)}. '
+                'The chroot was not deleted.'
             )
             raise BuildError(msg)
         log.info('Removing `%s` and `%s`.', build_settings.chroot, build_settings.out_dir)
@@ -644,7 +645,7 @@ async def _configure_rootfs(settings: Settings) -> None:
         )
     else:
         log.warning(
-            'No `%s`. The rescue system has no preset SSH host keys (run tatsh-rescue '
+            'No `%s`. The rescue system does not have preset SSH host keys (run tatsh-rescue '
             'known-hosts).',
             settings.known_hosts.path,
         )
@@ -824,7 +825,10 @@ async def _esp(settings: Settings, version: str, kernel: Path, root_hash: str) -
             )
             await _install(esp / 'loader/entries/memtest.conf', render.memtest_entry())
         else:
-            log.warning('No memtest86+ EFI image in the chroot; the drive has no memtest entry.')
+            log.warning(
+                'The chroot does not have a memtest86+ EFI image. '
+                'The drive does not get a memtest entry.'
+            )
     async for efi in anyio.Path(esp).rglob('*'):
         if efi.suffix.lower() == '.efi' and await efi.is_file():
             try:

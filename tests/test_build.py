@@ -134,8 +134,8 @@ async def test_build_existing_chroot_with_mei(
     assert (mei / 'tools-1.0/LINUX64/run').stat().st_mode & 0o777 == 0o755
     assert './tools-1.0/LINUX64/run' in (mei / 'SHA256SUMS').read_text(encoding='utf-8')
     assert not (settings.build.out_dir / 'esp/EFI/memtest86+').exists()
-    assert 'no preset SSH host keys' in caplog.text
-    assert 'no memtest entry' in caplog.text
+    assert 'does not have preset SSH host keys' in caplog.text
+    assert 'does not get a memtest entry' in caplog.text
     assert not any(c[0] == 'tar' for c in build_system.calls)
 
 
@@ -194,7 +194,7 @@ async def test_build_fresh_refuses_with_mounts(
     build_system: FakeBuildSystem, niquests_mock: MockRouter
 ) -> None:
     build_system.mounts = f'/\n{build_system.settings.build.chroot}/proc\n'
-    with pytest.raises(BuildError, match='Nothing was deleted'):
+    with pytest.raises(BuildError, match='The chroot was not deleted'):
         await _build(build_system.settings, niquests_mock, fresh=True)
 
 

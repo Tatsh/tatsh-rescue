@@ -70,10 +70,10 @@ class Drive:
         Raises
         ------
         DriveNotFound
-            If the drive has no partition with that name.
+            If the drive does not have a partition with that GPT partition name.
         """
         if (part := self.partitions.get(label)) is None:
-            msg = f'{self.device} ({self.serial}) has no `{label}` partition.'
+            msg = f'{self.device} ({self.serial}) does not have a `{label}` partition.'
             raise DriveNotFound(msg)
         return part
 

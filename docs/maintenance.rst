@@ -28,7 +28,7 @@ Saving a machine into the vault
 
 ``sync`` copies LUKS headers, partition tables, Secure Boot variables, the etckeeper history, SSH
 host keys, selected ``/etc`` files, Wi-Fi profiles, the shared keys, and the source of this
-program with its settings. Nothing in the vault is deleted. ``--dry-run`` opens the vault
+program with its settings. Files in the vault are never deleted. ``--dry-run`` opens the vault
 read-only and lists what would be copied.
 
 Run ``sync`` on each machine whose recovery material belongs in the vault. On a machine without
@@ -73,4 +73,4 @@ messages instead.
 
 A failed command includes its last lines of output in the error. ``VBoxManage``, the keyring,
 ``udevadm settle``, ``nmcli``, and mirror downloads have time limits. A build step that takes
-hours (Portage) has no limit but displays its elapsed time.
+hours (Portage) does not have a limit but displays its elapsed time.

@@ -126,7 +126,7 @@ async def test_by_id_link(drive: Drive, tmp_path: Path) -> None:
     (links / 'usb-Other-0:0').symlink_to('/dev/sdz')
     (links / 'usb-SanDisk-0:0').symlink_to('/dev/sdb')
     assert await by_id_link(drive, links) == links / 'usb-SanDisk-0:0'
-    with pytest.raises(VMError, match='has no usb-'):
+    with pytest.raises(VMError, match='does not have a usb-'):
         await by_id_link(replace(drive, device=Path('/dev/sdq')), links)
 
 

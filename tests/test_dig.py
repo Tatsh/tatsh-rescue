@@ -68,7 +68,7 @@ def test_parse_dig(args: tuple[str, ...], expected: DigQuery) -> None:
 def test_parse_dig_unsupported(args: tuple[str, ...], message: str) -> None:
     with pytest.raises(DigUnsupported, match=message) as info:
         parse_dig(args)
-    assert 'Use resolvectl directly' in str(info.value)
+    assert 'Run `resolvectl query [-t TYPE] NAME` directly' in str(info.value)
 
 
 def test_short_answers() -> None:

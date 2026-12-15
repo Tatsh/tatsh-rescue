@@ -61,8 +61,7 @@ class DigUnsupported(RescueError):
 
     def __init__(self, detail: str) -> None:
         super().__init__(
-            f'{detail}. Use resolvectl directly: resolvectl query [-t TYPE] NAME '
-            '(see resolvectl(1)).'
+            f'{detail}. Run `resolvectl query [-t TYPE] NAME` directly (see resolvectl(1)).'
         )
 
 

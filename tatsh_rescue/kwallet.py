@@ -107,7 +107,7 @@ def parse_profile(lines: Sequence[str], fallback_name: str) -> Profile:
     lines : Sequence[str]
         Lines of the file.
     fallback_name : str
-        Name used when the file has no ``id``.
+        Name used when the file does not have an ``id``.
 
     Returns
     -------
@@ -137,8 +137,8 @@ def with_psk(lines: Sequence[str], psk: str) -> list[str] | None:
     Returns
     -------
     list[str] | None
-        New lines with ``psk-flags=0`` and ``psk=…``, or :py:data:`None` if the file has no
-        ``psk-flags`` in its ``wifi-security`` section.
+        New lines with ``psk-flags=0`` and ``psk=…``, or :py:data:`None` if the
+        ``wifi-security`` section of the file does not have ``psk-flags``.
     """
     out: list[str] = []
     current = None
@@ -223,7 +223,7 @@ async def fill_profile(user: str, path: Path) -> str | None:
     Returns
     -------
     str | None
-        A status line, or :py:data:`None` when the profile needs no password from a wallet.
+        A status line, or :py:data:`None` when the profile does not need a password from a wallet.
     """
     file = anyio.Path(path)
     lines = (await file.read_text(encoding='utf-8')).splitlines(keepends=True)
