@@ -10,6 +10,7 @@ from tatsh_rescue.secureboot import (
     EFI_GLOBAL_VARIABLE,
     X509_SIGNATURE,
     SecureBootError,
+    enrolled_fingerprints,
     find_private_keys,
     generate_keys,
     read_variable,
@@ -33,7 +34,7 @@ OLD_DB_ENTRY = signature_list(OWNER, b'DER:machine signing key')
 
 async def _vault(settings: Settings, tmp_path: Path) -> Path:
     vault = tmp_path / 'vault'
-    await generate_keys(settings, vault)
+    await generate_keys(settings, vault, apply=True)
     return vault
 
 
@@ -77,13 +78,46 @@ async def test_read_variable(settings: Settings, firmware: FakeFirmware) -> None
 
 async def test_generate_keys(settings: Settings, firmware: FakeFirmware, tmp_path: Path) -> None:
     vault = await _vault(settings, tmp_path)
-    checks = await generate_keys(settings, vault)
+    checks = await generate_keys(settings, vault, apply=True)
     assert [c.path.name for c in checks] == ['PK.crt', 'KEK.crt', 'db.crt']
     assert checks[2].subject == f'CN=tatsh-rescue recovery drive signing key {YEAR}'
     assert checks[0].fingerprint == 'AA:BB'
     assert sum(1 for c in firmware.calls if c[:2] == ('openssl', 'req')) == 3
     assert (vault / 'secureboot' / 'PK.key').stat().st_mode & 0o777 == 0o400
     assert uuid.UUID((vault / 'secureboot' / 'GUID').read_text().strip())
+
+
+async def test_generate_keys_rehearsal(
+    settings: Settings, firmware: FakeFirmware, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level('INFO')
+    checks = await generate_keys(settings, tmp_path / 'new')
+    assert len(checks) == 3
+    assert not (tmp_path / 'new').exists()
+    vault = await _vault(settings, tmp_path)
+    (vault / 'secureboot' / 'GUID').write_text('')
+    before = {p: p.read_bytes() for p in vault.rglob('*') if p.is_file()}
+    await generate_keys(settings, vault)
+    assert {p: p.read_bytes() for p in vault.rglob('*') if p.is_file()} == before
+    assert 'Rehearsing in a temporary directory.' in caplog.text
+
+
+async def test_generate_keys_replaces_empty_guid(
+    settings: Settings, firmware: FakeFirmware, tmp_path: Path
+) -> None:
+    vault = await _vault(settings, tmp_path)
+    (vault / 'secureboot' / 'GUID').write_text('')
+    await generate_keys(settings, vault, apply=True)
+    assert uuid.UUID((vault / 'secureboot' / 'GUID').read_text().strip())
+
+
+async def test_generate_keys_refuses_old_layout(
+    settings: Settings, firmware: FakeFirmware, tmp_path: Path
+) -> None:
+    (old := tmp_path / 'vault' / 'machine' / 'secureboot').mkdir(parents=True)
+    (old / 'PK.key').write_text('KEY')
+    with pytest.raises(SecureBootError, match='is from the per-machine layout'):
+        await generate_keys(settings, tmp_path / 'vault', apply=True)
 
 
 async def test_generate_keys_errors(
@@ -101,12 +135,13 @@ async def test_generate_keys_errors(
     vault = await _vault(settings, tmp_path)
     (vault / 'secureboot' / 'KEK.crt').write_text('CERT:other')
     with pytest.raises(SecureBootError, match='does not match'):
-        await generate_keys(settings, vault)
+        await generate_keys(settings, vault, apply=True)
 
 
 async def test_reset_full_cycle(
     settings: Settings, firmware: FakeFirmware, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
+    caplog.set_level('INFO')
     vault = await _vault(settings, tmp_path)
     esp = tmp_path / 'esp'
     firmware.esp = esp
@@ -115,8 +150,23 @@ async def test_reset_full_cycle(
     work = vault / 'machine' / 'secureboot'
     assert (work / 'current' / 'db.esl').read_bytes() == OLD_DB_ENTRY
     assert (work / 'firmware' / 'PK.der').read_bytes() == PK_DER
-    assert (work / 'firmware' / 'KEK-3.der').exists()
-    assert (work / 'firmware' / 'db-append.der').exists()
+    names = sorted(p.name for p in (work / 'firmware').iterdir())
+    assert names == [
+        'KEK-1-microsoft-2011.der',
+        'KEK-2-microsoft-2023.der',
+        'KEK-3-own.der',
+        'KEK.auth',
+        'KEK.esl',
+        'PK.auth',
+        'PK.der',
+        'PK.esl',
+        'db-append-1.der',
+        'db-current.esl',
+        'dbx-current.esl',
+    ]
+    assert (work / 'current' / 'efi-readvar.txt').exists()
+    assert (work / 'current' / 'db.esl').stat().st_mode & 0o777 == 0o600
+    assert 'Next, either delete the platform key' in caplog.text
     assert not any(c[0] == 'efi-updatevar' for c in firmware.calls)
     _enter_setup_mode(firmware, clear=True)
     assert await reset(settings, vault, apply=True, host='machine') == 'done'
@@ -218,6 +268,31 @@ async def test_reset_setup_mode_without_dump(
         await reset(settings, vault, apply=True, host='machine')
 
 
+async def test_reset_empty_dumps(
+    settings: Settings, firmware: FakeFirmware, tmp_path: Path
+) -> None:
+    vault = await _vault(settings, tmp_path)
+    current = vault / 'machine' / 'secureboot' / 'current'
+    current.mkdir(parents=True)
+    (current / 'db.esl').write_bytes(b'')
+    (current / 'efi-readvar.txt').write_text('')
+    _user_mode_with_vendor_keys(firmware)
+    await reset(settings, vault, apply=True, host='machine')
+    assert (current / 'db.esl').read_bytes() == OLD_DB_ENTRY
+    assert (current / 'efi-readvar.txt').read_text() == 'Variable PK, length 0\n'
+    (current / 'dbx.esl').write_bytes(b'')
+    _enter_setup_mode(firmware)
+    with pytest.raises(SecureBootError, match='No saved dbx'):
+        await reset(settings, vault, apply=True, host='machine')
+
+
+async def test_reset_empty_guid(settings: Settings, firmware: FakeFirmware, tmp_path: Path) -> None:
+    vault = await _vault(settings, tmp_path)
+    (vault / 'secureboot' / 'GUID').write_text('')
+    with pytest.raises(SecureBootError, match=r'Missing `.*GUID`'):
+        await reset(settings, vault, apply=True, host='machine')
+
+
 @pytest.mark.parametrize(
     ('failure', 'message'),
     [
@@ -248,6 +323,8 @@ async def test_reset_write_failures(
     with pytest.raises(SecureBootError, match=message) as info:
         await reset(settings, vault, apply=True, host='machine')
     assert 'Secure Boot is not enforced' in str(info.value)
+    assert 'Setup Mode is ' in str(info.value)
+    assert ' bytes' in str(info.value)
     assert (tmp_path / 'esp' / 'sb-enrol-machine' / 'PK.der').exists()
 
 
@@ -308,12 +385,15 @@ async def test_find_private_keys(
             uuid.UUID(X509_SIGNATURE).bytes_le, uuid.UUID(int=1).bytes_le
         ),
     )
-    firmware.set('KEK', signature_list(OWNER, b'DER:other'))
+    firmware.set('KEK', signature_list(OWNER, b'DER:other') + signature_list(OWNER, b'DER:pk.key'))
     firmware.found = ('/keys/pk.key', '/keys/encrypted.key', '/keys/unrelated.key')
     firmware.find_fails = find_fails
-    matches = await find_private_keys(settings, (tmp_path,))
+    enrolled = await enrolled_fingerprints(settings)
+    assert [label for _, label in enrolled] == ['PK: CN=pk.key', 'KEK: CN=other', 'KEK: CN=pk.key']
+    matches = await find_private_keys((tmp_path,), enrolled)
     by_name = {m.path.name: m for m in matches}
-    assert by_name['pk.key'].enrolled == 'PK: CN=pk.key'
+    assert by_name['pk.key'].enrolled == ('PK: CN=pk.key', 'KEK: CN=pk.key')
     assert by_name['encrypted.key'].fingerprint is None
-    assert by_name['unrelated.key'].enrolled is None
+    assert by_name['encrypted.key'].enrolled == ()
+    assert by_name['unrelated.key'].enrolled == ()
     assert by_name['unrelated.key'].fingerprint is not None

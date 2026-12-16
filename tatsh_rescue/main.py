@@ -38,7 +38,7 @@ from .rescue import (
     sshd_running,
     start_login,
 )
-from .secureboot import find_private_keys, generate_keys, reset
+from .secureboot import enrolled_fingerprints, find_private_keys, generate_keys, reset
 from .signals import interruptible
 from .sync import sync_vault
 from .system import completed, is_root
@@ -548,18 +548,24 @@ def secureboot_group() -> None:
 
 @secureboot_group.command('keys')
 @click.argument('directory', required=False, type=click.Path(file_okay=False, path_type=Path))
+@click.option('--apply', is_flag=True, help='Create the keys in DIRECTORY.')
 @click.pass_context
 @_async_command()
-async def secureboot_keys_command(ctx: click.Context, directory: Path | None = None) -> None:
+async def secureboot_keys_command(
+    ctx: click.Context, directory: Path | None = None, *, apply: bool = False
+) -> None:
     """
     Create the shared keys in DIRECTORY (defaults to the shared directory of the sync settings).
 
-    Existing keys are not replaced. Runs as root.
+    Existing keys are not replaced. Without --apply, the keys are created in a temporary copy of
+    DIRECTORY. Runs as root.
     """
     settings = _settings(ctx)
     await _as_root_if_needed(ctx, settings)
-    for check in await generate_keys(settings, directory or settings.sync.shared_dir):
+    for check in await generate_keys(settings, directory or settings.sync.shared_dir, apply=apply):
         click.echo(f'{check.path}: {check.subject} ({check.fingerprint})')
+    if not apply:
+        click.echo('Rehearsal finished. Run with --apply to create the keys.')
 
 
 @secureboot_group.command('reset')
@@ -601,16 +607,29 @@ async def secureboot_find_keys_command(ctx: click.Context, roots: tuple[Path, ..
     """
     settings = _settings(ctx)
     await _as_root_if_needed(ctx, settings)
+    enrolled = await enrolled_fingerprints(settings)
+    click.echo('These are the enrolled certificates:')
+    for fingerprint, label in enrolled:
+        click.echo(f'{fingerprint}  {label}')
     with step('Search for private keys'):
-        matches = await find_private_keys(settings, roots or (Path('/'),))
-    for key in matches:
+        found = await find_private_keys(roots or (Path('/'),), enrolled)
+    click.echo(f'{len(found)} PEM private key files.')
+    for key in found:
         match key.fingerprint, key.enrolled:
             case None, _:
-                click.echo(f'encrypted or unreadable  {key.path}')
-            case fingerprint, str() as enrolled:
-                click.echo(f'MATCH {fingerprint}  {key.path}  ({enrolled})')
+                click.echo(
+                    f'ENCRYPTED OR UNREADABLE  {key.path}  (try `openssl pkey -in FILE -pubout '
+                    '-outform DER | sha256sum`)'
+                )
+            case fingerprint, (_, *_) as labels:
+                click.echo(f'MATCH  {fingerprint}  {key.path}  <- {"; ".join(labels)}')
             case _:
-                click.echo(f'      {key.fingerprint}  {key.path}')
+                click.echo(f'       {key.fingerprint}  {key.path}')
+    matched = sum(1 for key in found if key.enrolled)
+    click.echo(
+        f'{matched} files match an enrolled key. PK and KEK matter. db is the signing key of the '
+        'UKI.'
+    )
 
 
 @main.group('vm')

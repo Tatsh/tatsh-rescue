@@ -181,6 +181,7 @@ mtune
 myproject
 mypy
 namedtuples
+nameopt
 naptr
 nddb
 networkmanager
@@ -263,6 +264,7 @@ pytestmark
 pythonhosted
 queryvar
 rbind
+readvar
 regen
 renderable
 resolv

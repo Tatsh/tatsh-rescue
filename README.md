@@ -65,7 +65,7 @@ tatsh-rescue drives
 Create the shared Secure Boot keys once, on the seeding machine:
 
 ```shell
-tatsh-rescue secureboot keys
+tatsh-rescue secureboot keys --apply
 ```
 
 Build the rescue system, then write the drive and save this machine into its vault:

@@ -324,7 +324,7 @@ class FakeFirmware:
                 )
             case ('openssl', 'x509', '-inform', 'DER', '-in', der, '-noout', '-pubkey'):
                 return f'PUB {Path(der).read_bytes().decode().removeprefix("DER:")}'
-            case ('openssl', 'x509', '-inform', 'DER', '-in', der, '-noout', '-subject'):
+            case ('openssl', 'x509', '-inform', 'DER', '-in', der, '-noout', '-subject', *_):
                 return f'subject=CN={Path(der).read_bytes().decode().removeprefix("DER:")}\n'
             case ('openssl', 'pkey', '-pubin', '-in', pem, '-outform', 'DER', '-out', der):
                 Path(der).write_text(Path(pem).read_text(encoding='utf-8'), encoding='utf-8')
@@ -354,6 +354,8 @@ class FakeFirmware:
                 raise CommandFailed(failed, 1, ''.join(f'{f}\n' for f in self.found))
             case ('find', *_):
                 return ''.join(f'{f}\n' for f in self.found)
+            case ('efi-readvar',):
+                return 'Variable PK, length 0\n'
             case _:
                 pass
         return ''

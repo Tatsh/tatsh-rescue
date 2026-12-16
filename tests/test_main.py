@@ -374,9 +374,13 @@ def test_secureboot_keys(runner: CliRunner, mocker: MockerFixture, tmp_path: Pat
     )
     result = runner.invoke(main, ['secureboot', 'keys', str(tmp_path)])
     assert result.exit_code == 0
-    assert result.output == f'{tmp_path / "PK.crt"}: CN=pk (AA:BB)\n'
+    assert result.output.startswith(f'{tmp_path / "PK.crt"}: CN=pk (AA:BB)\n')
     assert generate.call_args.args[1] == tmp_path
-    assert runner.invoke(main, ['secureboot', 'keys']).exit_code == 0
+    assert generate.call_args.kwargs == {'apply': False}
+    assert result.output.endswith('Run with --apply to create the keys.\n')
+    result = runner.invoke(main, ['secureboot', 'keys', '--apply'])
+    assert result.exit_code == 0
+    assert 'Rehearsal' not in result.output
     assert generate.call_args.args[1] == generate.call_args.args[0].sync.shared_dir
 
 
@@ -399,22 +403,34 @@ def test_secureboot_reset(
 
 @pytest.mark.usefixtures('as_root')
 def test_secureboot_find_keys(runner: CliRunner, mocker: MockerFixture) -> None:
+    enrolled = [('1234', 'PK: CN = pk'), ('1234', 'KEK: CN = pk')]
+    mocker.patch('tatsh_rescue.main.enrolled_fingerprints', return_value=enrolled)
     find = mocker.patch(
         'tatsh_rescue.main.find_private_keys',
         return_value=[
-            PrivateKeyMatch(enrolled=None, fingerprint=None, path=Path('/a')),
-            PrivateKeyMatch(enrolled='PK: CN=pk', fingerprint='1234', path=Path('/b')),
-            PrivateKeyMatch(enrolled=None, fingerprint='5678', path=Path('/c')),
+            PrivateKeyMatch(enrolled=(), fingerprint=None, path=Path('/a')),
+            PrivateKeyMatch(
+                enrolled=('PK: CN = pk', 'KEK: CN = pk'), fingerprint='1234', path=Path('/b')
+            ),
+            PrivateKeyMatch(enrolled=(), fingerprint='5678', path=Path('/c')),
         ],
     )
     result = runner.invoke(main, ['secureboot', 'find-keys'])
     assert result.exit_code == 0
-    assert result.output.splitlines()[-3:] == [
-        'encrypted or unreadable  /a',
-        'MATCH 1234  /b  (PK: CN=pk)',
-        '      5678  /c',
+    assert [line for line in result.output.splitlines() if 'Search for' not in line] == [
+        'These are the enrolled certificates:',
+        '1234  PK: CN = pk',
+        '1234  KEK: CN = pk',
+        '3 PEM private key files.',
+        (
+            'ENCRYPTED OR UNREADABLE  /a  (try `openssl pkey -in FILE -pubout -outform DER | '
+            'sha256sum`)'
+        ),
+        'MATCH  1234  /b  <- PK: CN = pk; KEK: CN = pk',
+        '       5678  /c',
+        '1 files match an enrolled key. PK and KEK matter. db is the signing key of the UKI.',
     ]
-    assert find.call_args.args[1] == (Path('/'),)
+    assert find.call_args.args == ((Path('/'),), enrolled)
 
 
 @pytest.mark.usefixtures('as_root')

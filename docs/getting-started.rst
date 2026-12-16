@@ -39,6 +39,7 @@ Create the shared platform key, key exchange key, and the recovery signing key o
 .. code-block:: shell
 
    tatsh-rescue secureboot keys
+   tatsh-rescue secureboot keys --apply
 
 The keys go to ``sync.shared_dir`` (``/var/lib/tatsh-rescue/keys`` by default). The recovery key
 signs only the boot files of the rescue drive, never the kernel of a machine. :doc:`secure-boot`

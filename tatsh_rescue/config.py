@@ -472,6 +472,8 @@ class KEKCertificate(_Model):
 
     file: str
     """File name under ``secureboot/`` in the data directory (DER)."""
+    name: str | None = None
+    """Label in the enrolment file name ``firmware/KEK-N-NAME.der`` (default is the file stem)."""
     owner: str = Field(
         default='77fa9abd-0359-4d32-bd60-28f4e78f784b',
         pattern=r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
@@ -509,10 +511,12 @@ class SecureBootSettings(_Model):
     extra_kek: tuple[KEKCertificate, ...] = (
         KEKCertificate(
             file='ms-kek-ca-2011.der',
+            name='microsoft-2011',
             sha256='a1117f516a32cefcba3f2d1ace10a87972fd6bbe8fe0d0b996e09e65d802a503',
         ),
         KEKCertificate(
             file='ms-kek-2k-ca-2023.der',
+            name='microsoft-2023',
             sha256='3cd3f0309edae228767a976dd40d9f4affc4fbd5218f2e8cc3c9dd97e8ac6f9d',
         ),
     )
