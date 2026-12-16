@@ -3,6 +3,7 @@ from __future__ import annotations
 from subprocess import PIPE, CalledProcessError, CompletedProcess
 from typing import TYPE_CHECKING
 import io
+import os
 import sys
 
 from rich.console import Console
@@ -17,12 +18,15 @@ from tatsh_rescue.system import (
     completed,
     is_root,
     output,
+    private_umask,
     run,
     succeeds,
     time_limit,
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from pytest_mock import MockerFixture
 
     from tatsh_rescue.config import Settings
@@ -98,6 +102,19 @@ async def test_succeeds(mocker: MockerFixture, returncode: int, *, expected: boo
         'tatsh_rescue.system.anyio.run_process', return_value=CompletedProcess(('x',), returncode)
     )
     assert await succeeds('x') is expected
+
+
+def test_private_umask(tmp_path: Path) -> None:
+    before = os.umask(0o022)
+    try:
+        with private_umask():
+            (tmp_path / 'f').touch()
+        (tmp_path / 'g').touch()
+        assert os.umask(0o022) == 0o022
+    finally:
+        os.umask(before)
+    assert (tmp_path / 'f').stat().st_mode & 0o777 == 0o600
+    assert (tmp_path / 'g').stat().st_mode & 0o777 == 0o644
 
 
 async def test_completed() -> None:

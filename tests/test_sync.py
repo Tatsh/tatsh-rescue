@@ -96,7 +96,7 @@ async def test_stage(
     assert (host / 'efivars' / 'PK.esl').read_bytes() == b'pk'
     assert not (host / 'efivars' / 'KEK.esl').exists()
     assert (host / 'ssh' / 'ssh_host_ed25519_key').read_text() == 'private\n'
-    assert (host / 'etc' / 'kernel' / 'cmdline').read_text() == 'quiet\n'
+    assert (host / 'etc' / 'cmdline').read_text() == 'quiet\n'
     assert (stage_dir / 'wifi' / 'home.nmconnection').exists()
     assert (stage_dir / 'wifi' / 'Other.nmconnection').exists()
     assert not (stage_dir / 'wifi' / 'noid.nmconnection').exists()
@@ -187,7 +187,10 @@ async def test_sync_vault(
     calls = [c for c in run.call_args_list if c.args[0] == 'rsync']
     assert len(calls) == rsyncs
     assert all(('--dry-run' in c.args) is dry_run for c in calls)
-    assert all(c.kwargs['interactive'] is dry_run for c in calls)
+    assert all(c.kwargs['interactive'] for c in calls)
+    for call in calls:
+        to_host_files = call.args[-1].endswith('/this-host/stuff/')
+        assert any(a.startswith('--chmod=') for a in call.args) is not to_host_files
     assert any('--exclude=/keys' in c.args for c in calls) is (host_files == 'parent')
     assert any(c.args[0] == 'btrfs' for c in run.call_args_list) is not dry_run
     assert unmount.called is not was_mounted

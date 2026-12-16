@@ -85,7 +85,7 @@ async def test_write_fresh(
         '01234567-89ab-cdef-0123-456789abcdef',
     ) in commands
     assert sum(1 for c in commands if c[0] == 'dd') == 2
-    assert ('cryptsetup', 'close', 'rescue-vault') in commands
+    assert ('cryptsetup', 'close', 'rescue-vault-SERIAL1') in commands
     assert any(c[0] == 'umount' for c in commands)
 
 

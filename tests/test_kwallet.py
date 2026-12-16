@@ -108,6 +108,16 @@ async def test_fill_profile_drops_unusable(
     assert not profile.exists()
 
 
+async def test_fill_profile_unexpected_layout(mocker: MockerFixture, tmp_path: Path) -> None:
+    profile = tmp_path / 'home.nmconnection'
+    profile.write_text(AGENT)
+    mocker.patch('tatsh_rescue.kwallet.wallet_psk', return_value='secret')
+    mocker.patch('tatsh_rescue.kwallet.with_psk', return_value=None)
+    status = await fill_profile('someone', profile)
+    assert status == 'Wi-Fi profile home has an unexpected layout and is copied unchanged.'
+    assert profile.read_text() == AGENT
+
+
 async def test_fill_profile_not_needed(tmp_path: Path) -> None:
     profile = tmp_path / 'open.nmconnection'
     profile.write_text('[connection]\nid=open\n')

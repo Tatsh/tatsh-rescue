@@ -47,8 +47,12 @@ async def test_update(
     mocker.patch('tatsh_rescue.devices.block_devices', return_value=lsblk_devices)
     power_off = mocker.patch('tatsh_rescue.update.power_off')
     run_as_root = mocker.patch('tatsh_rescue.update.run_as_root', return_value=0)
+    run = mocker.patch('tatsh_rescue.update.run')
     assert await update(settings, debug=True) == 'SERIAL1'
     power_off.assert_called_once()
+    run.assert_called_once_with(
+        'udisksctl', 'unmount', '--block-device', '/dev/sdb2', interactive=True
+    )
     assert [c.args[1] for c in run_as_root.call_args_list] == [('build',), ('write', '/dev/sdb')]
     assert run_as_root.call_args.kwargs == {'debug': True}
 

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 import logging
+import re
 
 from keyring.errors import KeyringError
 import anyio
@@ -11,17 +13,71 @@ import anyio.to_thread
 import keyring
 
 from .errors import RescueError
-from .system import as_root, run, succeeds
+from .system import as_root, completed, run, succeeds
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
-    from .config import Settings
+    from .config import DriveSettings, Settings
     from .devices import Drive
 
-__all__ = ('is_mounted', 'keyring_passphrase', 'mount_vault', 'store_passphrase', 'unmount_vault')
+__all__ = (
+    'MAPPER_DIR',
+    'is_mounted',
+    'keyring_passphrase',
+    'mount_source',
+    'mount_vault',
+    'store_passphrase',
+    'unmount_vault',
+    'vault_mapping',
+)
 
 log = logging.getLogger(__name__)
+
+MAPPER_DIR = Path('/dev/mapper')
+"""
+Directory of device-mapper devices.
+
+:meta hide-value:
+"""
+_UNSAFE_NAME = re.compile(r'[^A-Za-z0-9_.-]')
+
+
+def vault_mapping(drives: DriveSettings, drive: Drive) -> str:
+    """
+    Name the device-mapper device of a drive's vault after its serial number.
+
+    Parameters
+    ----------
+    drives : DriveSettings
+        Settings with the prefix of the name.
+    drive : Drive
+        The drive.
+
+    Returns
+    -------
+    str
+        The name, such as ``rescue-vault-4C530001``.
+    """
+    return f'{drives.vault_map_name}-{_UNSAFE_NAME.sub("_", drive.serial)}'
+
+
+async def mount_source(path: Path) -> Path | None:
+    """
+    Find the device mounted at a directory.
+
+    Parameters
+    ----------
+    path : Path
+        The directory.
+
+    Returns
+    -------
+    Path | None
+        The device, or :py:data:`None` when nothing is mounted there.
+    """
+    result = await completed(
+        'findmnt', '--noheadings', '--output', 'SOURCE', '--mountpoint', str(path)
+    )
+    return Path(result.stdout.strip()) if result.returncode == 0 and result.stdout.strip() else None
 
 
 async def is_mounted(path: Path) -> bool:
@@ -106,8 +162,8 @@ async def mount_vault(settings: Settings, drive: Drive, *, read_only: bool = Fal
 
     The passphrase comes from the keyring when
     :py:attr:`~tatsh_rescue.config.DriveSettings.passphrase_from_keyring` is set and an entry
-    exists. Otherwise ``cryptsetup`` prompts for it. An open mapping or an existing mount is
-    reused.
+    exists. Otherwise ``cryptsetup`` prompts for it. An open mapping or an existing mount of this
+    drive's vault is reused. A mapping opened here is closed again if mounting fails.
 
     Parameters
     ----------
@@ -122,12 +178,25 @@ async def mount_vault(settings: Settings, drive: Drive, *, read_only: bool = Fal
     -------
     Path
         The mount point.
+
+    Raises
+    ------
+    RescueError
+        If the mount point has another device mounted, or a command fails.
     """
     drives = settings.drives
     part = drive.partition(drives.vault_label)
-    name = drives.vault_map_name
-    mapped = anyio.Path('/dev/mapper') / name
-    if not await mapped.exists():
+    name = vault_mapping(drives, drive)
+    mapped = MAPPER_DIR / name
+    target = drives.vault_mount
+    if (source := await mount_source(target)) is not None:
+        if source != mapped:
+            msg = f'`{target}` has `{source}` mounted, not the vault of {drive.serial}.'
+            raise RescueError(msg)
+        log.info('The vault is mounted at `%s`.', target)
+        return target
+    opened = False
+    if not await anyio.Path(mapped).exists():
         log.info('Opening the vault on `%s`.', part)
         readonly = ('--readonly',) if read_only else ()
         passphrase = await keyring_passphrase(settings) if drives.passphrase_from_keyring else None
@@ -144,8 +213,8 @@ async def mount_vault(settings: Settings, drive: Drive, *, read_only: bool = Fal
                 interactive=True,
                 stdin_data=passphrase.encode(),
             )
-    target = drives.vault_mount
-    if not await is_mounted(target):
+        opened = True
+    try:
         await run(*as_root(settings, 'install', '-d', '-m', '0700', str(target)), interactive=True)
         await run(
             *as_root(
@@ -153,24 +222,33 @@ async def mount_vault(settings: Settings, drive: Drive, *, read_only: bool = Fal
             ),
             interactive=True,
         )
+    except BaseException:
+        if opened:
+            await run(*as_root(settings, 'cryptsetup', 'close', name), interactive=True)
+        raise
     log.info('The vault is mounted at `%s`.', target)
     return target
 
 
-async def unmount_vault(settings: Settings) -> None:
+async def unmount_vault(settings: Settings, drive: Drive | None = None) -> None:
     """
     Unmount and close the vault. Steps already undone are skipped.
+
+    The mapping to close is the one mounted at the mount point, or else the mapping of the drive.
 
     Parameters
     ----------
     settings : Settings
         Settings.
+    drive : Drive | None
+        The drive, to close its mapping when the vault is not mounted.
     """
     drives = settings.drives
-    if await is_mounted(drives.vault_mount):
+    mapped = await mount_source(drives.vault_mount)
+    if mapped is not None:
         await run(*as_root(settings, 'umount', str(drives.vault_mount)), interactive=True)
-    if await (anyio.Path('/dev/mapper') / drives.vault_map_name).exists():
-        await run(
-            *as_root(settings, 'cryptsetup', 'close', drives.vault_map_name), interactive=True
-        )
+    elif drive is not None:
+        mapped = MAPPER_DIR / vault_mapping(drives, drive)
+    if mapped is not None and mapped.parent == MAPPER_DIR and await anyio.Path(mapped).exists():
+        await run(*as_root(settings, 'cryptsetup', 'close', mapped.name), interactive=True)
     log.info('The vault is closed.')

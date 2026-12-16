@@ -110,6 +110,7 @@ fwupd
 genindex
 getbinpkg
 geteuid
+getpid
 getpwnam
 getuid
 getuto
@@ -156,6 +157,7 @@ linters
 listvars
 livecd
 losetup
+lowlevel
 lrwxrwxrwx
 lsinitrd
 luks

@@ -213,6 +213,8 @@ async def fill_profile(user: str, path: Path) -> str | None:
     """
     Fill a staged profile's password from KWallet, or delete the profile when none is found.
 
+    A profile with an unexpected layout is copied unchanged.
+
     Parameters
     ----------
     user : str
@@ -230,14 +232,12 @@ async def fill_profile(user: str, path: Path) -> str | None:
     profile = parse_profile(lines, path.name)
     if not profile.needs_wallet:
         return None
-    if (
-        profile.uuid is None
-        or (psk := await wallet_psk(user, profile.uuid)) is None
-        or (new := with_psk(lines, psk)) is None
-    ):
+    if profile.uuid is None or (psk := await wallet_psk(user, profile.uuid)) is None:
         await file.unlink()
         return (
             f'Wi-Fi profile {profile.name} was not copied (no password in the KWallet of {user}).'
         )
+    if (new := with_psk(lines, psk)) is None:
+        return f'Wi-Fi profile {profile.name} has an unexpected layout and is copied unchanged.'
     await file.write_text(''.join(new), encoding='utf-8')
     return f'Wi-Fi profile {profile.name} has the password from the KWallet of {user}.'

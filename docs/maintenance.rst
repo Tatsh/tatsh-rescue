@@ -12,7 +12,8 @@ Updating the drive
 rescue layout is updated in place. The root and verity partitions are rewritten only when they do
 not verify against the new build, and the EFI system partition is synchronised file by file. The
 vault is not changed. Add ``--sync`` to also save this machine into the vault, and
-``--skip-build`` to write the last build again.
+``--skip-build`` to write the last build again. Partitions of the drive that the desktop mounted
+are unmounted with ``udisksctl`` before the drive is written.
 
 Without a drive argument, commands use the drive with ``drives.serial`` when that is set, or else
 the only USB drive with the rescue layout. With two copies plugged in, give a serial number or a
@@ -28,8 +29,11 @@ Saving a machine into the vault
 
 ``sync`` copies LUKS headers, partition tables, Secure Boot variables, the etckeeper history, SSH
 host keys, selected ``/etc`` files, Wi-Fi profiles, the shared keys, and the source of this
-program with its settings. Files in the vault are never deleted. ``--dry-run`` opens the vault
-read-only and lists what would be copied.
+program with its settings. ``sync.host_files_dir`` goes to ``<host>/stuff/``
+(``sync.host_files_vault_dir``) with its file modes. Files in ``/etc`` are saved under
+``<host>/etc/`` with the names in ``sync.etc_files`` (``kernel/cmdline`` as ``cmdline``,
+``zfs/zpool.cache`` as ``zpool.cache``). Files in the vault are never deleted. The changes are
+listed on the terminal. ``--dry-run`` opens the vault read-only and lists what would be copied.
 
 Run ``sync`` on each machine whose recovery material belongs in the vault. On a machine without
 this program, the vault includes its source (``tatsh-rescue/`` in the vault, see the vault
@@ -47,7 +51,10 @@ Mounting the vault on a running machine
    tatsh-rescue vault mount --read-only --keyring
    tatsh-rescue vault unmount
 
-The vault is mounted at ``drives.vault_mount``. Its files belong to root.
+The vault is mounted at ``drives.vault_mount``. Its files belong to root. The device-mapper name
+of the vault is ``drives.vault_map_name`` followed by the serial number of the drive. A mount
+point with the vault of another drive is refused. ``vault unmount DRIVE`` closes the vault of
+DRIVE when it is open but not mounted.
 ``vault store-passphrase`` stores the passphrase in the keyring, and ``--keyring`` (or
 ``drives.passphrase_from_keyring``) reads it instead of prompting. A keyring that does not respond
 within ``drives.keyring_timeout`` seconds is skipped.

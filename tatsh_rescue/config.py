@@ -565,7 +565,7 @@ class DriveSettings(_Model):
     vault_label: str = 'rescue-vault'
     """GPT partition name and LUKS label of the vault."""
     vault_map_name: str = 'rescue-vault'
-    """Device-mapper name of the open vault."""
+    """Prefix of the device-mapper name of the open vault (followed by the serial number)."""
     vault_mount: Path = Path('/run') / APP_NAME / 'vault'
     """Mount point of the vault."""
     verity_label: str = 'rescue-verity'
@@ -586,18 +586,22 @@ class SyncSettings(_Model):
     """Configuration directory (an etckeeper repository is bundled from it)."""
     etc_dirs: tuple[str, ...] = ('efikeys', 'lvm/archive', 'lvm/backup')
     """Directories under :py:attr:`etc_dir` saved when present."""
-    etc_files: tuple[str, ...] = (
-        'crypttab',
-        'fstab',
-        'hostid',
-        'kernel/cmdline',
-        'mdadm.conf',
-        'portage/secureboot.pem',
-        'zfs/zpool.cache',
+    etc_files: dict[str, str] = Field(
+        default_factory=lambda: {
+            'crypttab': 'crypttab',
+            'fstab': 'fstab',
+            'hostid': 'hostid',
+            'kernel/cmdline': 'cmdline',
+            'mdadm.conf': 'mdadm.conf',
+            'portage/secureboot.pem': 'portage/secureboot.pem',
+            'zfs/zpool.cache': 'zpool.cache',
+        }
     )
-    """Files under :py:attr:`etc_dir` saved when present."""
+    """Files under :py:attr:`etc_dir` saved when present, to their path under ``<host>/etc``."""
     host_files_dir: Path | None = None
-    """Directory saved under ``<host>/files`` in the vault."""
+    """Directory saved under ``<host>/<host_files_vault_dir>`` in the vault."""
+    host_files_vault_dir: str = 'stuff'
+    """Directory under ``<host>`` in the vault for :py:attr:`host_files_dir`."""
     networkmanager_dir: Path = Path('/etc/NetworkManager/system-connections')
     """Directory of this machine's NetworkManager profiles."""
     shared_dir: Path = SYSTEM_STATE_DIR / 'keys'

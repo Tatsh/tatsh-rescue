@@ -61,7 +61,18 @@ def test_busy_partition(lsblk_devices: list[LsblkDevice]) -> None:
     children = lsblk_devices[0].get('children', [])
     children[3]['children'] = [
         {
-            'mountpoints': [None],
+            'children': [
+                {
+                    'mountpoints': [None],
+                    'name': '/dev/mapper/vg-lv',
+                    'partlabel': None,
+                    'serial': None,
+                    'size': 1,
+                    'tran': None,
+                    'type': 'lvm',
+                }
+            ],
+            'mountpoints': ['/mnt/x'],
             'name': '/dev/mapper/x',
             'partlabel': None,
             'serial': None,
@@ -70,7 +81,14 @@ def test_busy_partition(lsblk_devices: list[LsblkDevice]) -> None:
             'type': 'crypt',
         }
     ]
-    assert next(usb_drives(lsblk_devices)).busy == (Path('/dev/sdb4'),)
+    drive = next(usb_drives(lsblk_devices))
+    assert drive.busy == (Path('/dev/mapper/x'), Path('/dev/mapper/vg-lv'))
+    assert Path('/dev/mapper/x') in drive.mounted
+
+
+def test_mounted_whole_disk(lsblk_devices: list[LsblkDevice]) -> None:
+    lsblk_devices[0]['mountpoints'] = ['/mnt/disk']
+    assert next(usb_drives(lsblk_devices)).mounted[0] == Path('/dev/sdb')
 
 
 def test_partition_missing() -> None:

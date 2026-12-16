@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 import json
+import re
 
 import anyio
 
@@ -30,6 +31,7 @@ __all__ = (
 )
 
 _LSBLK_COLUMNS = 'NAME,MOUNTPOINTS,PARTLABEL,PARTUUID,SERIAL,SIZE,TRAN,TYPE'
+_STACKED_TYPES = re.compile(r'^(crypt|lvm|raid)')
 
 
 class DriveNotFound(RescueError):
@@ -47,9 +49,9 @@ class Drive:
     size: int
     """Size in bytes."""
     busy: tuple[Path, ...] = ()
-    """Partitions with devices stacked on them (open LUKS mapping, LVM, RAID)."""
+    """Open LUKS mappings, LVM volumes, and RAID devices on the drive, at any depth."""
     mounted: tuple[Path, ...] = ()
-    """Partitions of the drive that are mounted."""
+    """The drive and the devices on it (at any depth) that are mounted."""
     partitions: dict[str, Path] = field(default_factory=dict)
     """GPT partition name to partition device."""
 
@@ -110,6 +112,12 @@ def usb_drives(devices: Iterable[LsblkDevice]) -> Iterator[Drive]:
             yield to_drive(dev, dev['serial'])
 
 
+def _descendants(dev: LsblkDevice) -> Iterator[LsblkDevice]:
+    for child in dev.get('children', []):
+        yield child
+        yield from _descendants(child)
+
+
 def to_drive(dev: LsblkDevice, serial: str) -> Drive:
     """
     Describe a whole device from its ``lsblk`` entry.
@@ -127,10 +135,11 @@ def to_drive(dev: LsblkDevice, serial: str) -> Drive:
         The drive.
     """
     children = dev.get('children', [])
+    stacked = list(_descendants(dev))
     return Drive(
-        busy=tuple(Path(c['name']) for c in children if c.get('children')),
+        busy=tuple(Path(d['name']) for d in stacked if _STACKED_TYPES.match(d['type'])),
         device=Path(dev['name']),
-        mounted=tuple(Path(c['name']) for c in children if any(c['mountpoints'])),
+        mounted=tuple(Path(d['name']) for d in (dev, *stacked) if any(d['mountpoints'])),
         partitions={c['partlabel']: Path(c['name']) for c in children if c['partlabel']},
         serial=serial,
         size=int(dev['size']),

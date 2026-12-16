@@ -39,6 +39,7 @@ from .rescue import (
     start_login,
 )
 from .secureboot import find_private_keys, generate_keys, reset
+from .signals import interruptible
 from .sync import sync_vault
 from .system import completed, is_root
 from .update import update
@@ -125,7 +126,7 @@ def _async_command[**P](
             enabled = progress and os.isatty(_STDERR_FD) and not ctx.find_root().params.get('debug')
             try:
                 with _progress(enabled=enabled):
-                    anyio.run(lambda: fn(*args, **kwargs))
+                    anyio.run(lambda: interruptible(fn(*args, **kwargs)))
             except (RescueError, niquests.HTTPError) as e:
                 click.echo(f'Error: {e}', err=True)
                 raise click.exceptions.Exit(1) from e
@@ -364,7 +365,7 @@ async def write_command(
 @click.option('-n', '--dry-run', is_flag=True, help='Only list what would be copied.')
 @click.option(
     '--host-files-dir',
-    help='Directory saved under <host>/files in the vault.',
+    help='Directory saved under <host>/stuff (sync.host_files_vault_dir) in the vault.',
     type=click.Path(file_okay=False, path_type=Path),
 )
 @click.option(
@@ -499,6 +500,7 @@ async def vault_mount_command(
 
 
 @vault_group.command('unmount')
+@_DRIVE_ARGUMENT
 @click.option(
     '--mount-point',
     help='Where the vault is mounted.',
@@ -506,9 +508,18 @@ async def vault_mount_command(
 )
 @click.pass_context
 @_async_command()
-async def vault_unmount_command(ctx: click.Context, mount_point: Path | None = None) -> None:
-    """Unmount and close the vault."""
-    await unmount_vault(_settings(ctx, 'drives', vault_mount=mount_point))
+async def vault_unmount_command(
+    ctx: click.Context, drive: str | None = None, mount_point: Path | None = None
+) -> None:
+    """
+    Unmount and close the vault.
+
+    The mapping mounted at the mount point is closed. Give DRIVE to close the vault of that drive
+    when it is open but not mounted.
+    """
+    settings = _settings(ctx, 'drives', vault_mount=mount_point)
+    found = None if drive is None else await find_drive(settings.drives, drive)
+    await unmount_vault(settings, found)
 
 
 @vault_group.command('store-passphrase')

@@ -17,7 +17,7 @@ from .data import read_data
 from .errors import CommandFailed
 from .kwallet import fill_profile
 from .progress import step
-from .system import output, run
+from .system import output, private_umask, run
 from .vault import is_mounted, mount_vault, unmount_vault
 
 if TYPE_CHECKING:
@@ -120,9 +120,9 @@ async def _etc(settings: Settings, host: Path) -> None:
     async for key in anyio.Path(sync.ssh_dir).glob('ssh_host_*'):
         if await key.is_file():
             await _copy(Path(key), host / 'ssh' / key.name)
-    for relative in sync.etc_files:
+    for relative, saved in sorted(sync.etc_files.items()):
         if await anyio.Path(etc / relative).is_file():
-            await _copy(etc / relative, host / 'etc' / relative)
+            await _copy(etc / relative, host / 'etc' / saved)
     for relative in sync.etc_dirs:
         if await anyio.Path(etc / relative).is_dir():
             await anyio.Path(host / 'etc' / relative).mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -203,7 +203,7 @@ async def _rsync(source: str, dest: str, *extra: str, dry_run: bool) -> None:
         *extra,
         source,
         dest,
-        interactive=dry_run,
+        interactive=True,
     )
 
 
@@ -212,8 +212,10 @@ async def sync_vault(settings: Settings, drive: Drive, *, dry_run: bool = False)
     Copy the recovery material of this machine into the vault. Files in the vault are never deleted.
 
     :py:attr:`~tatsh_rescue.config.SyncSettings.shared_dir` is merged into the vault root and
-    :py:attr:`~tatsh_rescue.config.SyncSettings.host_files_dir` into ``<host>/files``. Must run as
-    root.
+    :py:attr:`~tatsh_rescue.config.SyncSettings.host_files_dir` into the directory
+    :py:attr:`~tatsh_rescue.config.SyncSettings.host_files_vault_dir` under ``<host>``, with its
+    file modes. Files are created with umask 077, and the changes are listed on the terminal. Must
+    run as root.
 
     Parameters
     ----------
@@ -226,6 +228,15 @@ async def sync_vault(settings: Settings, drive: Drive, *, dry_run: bool = False)
     """
     target = settings.drives.vault_mount
     was_mounted = await is_mounted(target)
+    with private_umask():
+        await _sync(settings, drive, target, dry_run=dry_run, was_mounted=was_mounted)
+    if dry_run:
+        log.info('Lines starting with `>` or `c` would be copied (dry run).')
+
+
+async def _sync(
+    settings: Settings, drive: Drive, target: Path, *, dry_run: bool, was_mounted: bool
+) -> None:
     async with anyio.TemporaryDirectory() as tmp:
         stage_dir = Path(tmp) / 'stage'
         await anyio.Path(stage_dir).mkdir(mode=0o700)
@@ -237,9 +248,7 @@ async def sync_vault(settings: Settings, drive: Drive, *, dry_run: bool = False)
                 await _copy_into_vault(settings, stage_dir, target, dry_run=dry_run)
         finally:
             if not was_mounted:
-                await unmount_vault(settings)
-    if dry_run:
-        log.info('Lines starting with `>` or `c` would be copied (dry run).')
+                await unmount_vault(settings, drive)
 
 
 async def _copy_into_vault(
@@ -250,7 +259,7 @@ async def _copy_into_vault(
     if await anyio.Path(sync.shared_dir).is_dir():
         await _rsync(f'{sync.shared_dir}/', f'{target}/', _RSYNC_MODES, dry_run=dry_run)
     if sync.host_files_dir is not None and await anyio.Path(sync.host_files_dir).is_dir():
-        host_files = anyio.Path(target) / os.uname().nodename / 'files'
+        host_files = anyio.Path(target) / os.uname().nodename / sync.host_files_vault_dir
         if not dry_run:
             await host_files.mkdir(mode=0o700, parents=True, exist_ok=True)
         excluded = (
@@ -258,8 +267,6 @@ async def _copy_into_vault(
             if sync.shared_dir.is_relative_to(sync.host_files_dir)
             else ()
         )
-        await _rsync(
-            f'{sync.host_files_dir}/', f'{host_files}/', _RSYNC_MODES, *excluded, dry_run=dry_run
-        )
+        await _rsync(f'{sync.host_files_dir}/', f'{host_files}/', *excluded, dry_run=dry_run)
     if not dry_run:
         await run('btrfs', 'filesystem', 'sync', str(target))

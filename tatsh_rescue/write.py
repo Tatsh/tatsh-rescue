@@ -15,6 +15,7 @@ from .devices import Drive, describe, has_rescue_layout
 from .errors import CommandFailed, RescueError
 from .progress import paused, step
 from .system import output, run, succeeds
+from .vault import vault_mapping
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Callable
@@ -149,7 +150,7 @@ async def _partition(settings: Settings, drive: Drive, manifest: Manifest) -> Dr
         str(vault),
         interactive=True,
     )
-    name = drives.vault_map_name
+    name = vault_mapping(drives, drive)
     await run('cryptsetup', 'open', str(vault), name, interactive=True)
     try:
         await run('mkfs.btrfs', '--quiet', '--label', 'vault', f'/dev/mapper/{name}')

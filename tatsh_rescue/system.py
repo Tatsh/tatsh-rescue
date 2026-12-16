@@ -28,6 +28,7 @@ __all__ = (
     'completed',
     'is_root',
     'output',
+    'private_umask',
     'run',
     'succeeds',
     'time_limit',
@@ -73,6 +74,23 @@ def as_root(settings: Settings, *args: str) -> tuple[str, ...]:
         The command to run.
     """
     return args if is_root() else (*settings.sudo, *args)
+
+
+@contextmanager
+def private_umask() -> Generator[None]:
+    """
+    Create files and directories readable only by their owner (umask 077) in the block.
+
+    Yields
+    ------
+    None
+        While the umask is in effect.
+    """
+    previous = os.umask(0o077)
+    try:
+        yield
+    finally:
+        os.umask(previous)
 
 
 @contextmanager
