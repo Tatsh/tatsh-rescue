@@ -363,7 +363,11 @@ class ImageSettings(_Model):
         r'^/\.rescue-stage3$',
         r'^/etc/(conf\.d|init\.d|user/init\.d|runlevels|grub\.d|cron\.(daily|weekly|monthly))(/|$)',
         r'^/usr/lib/rc(/|$)',
-        r'^/usr/lib64/lib(X11|xcb|wayland-(client|server)|gtk-[34]|gdk-[34]|Qt[56]|EGL|GL)\.so',
+        (
+            r'^/usr/lib64/lib'
+            r'(X11|xcb|wayland-(client|server)|gtk-[34]|gdk-[34]|Qt[56]|Qt6Gui|EGL|GL)\.so'
+        ),
+        r'^/usr/lib64/libpango',
         r'^/usr/lib(64)?/go/',
     )
     """Regular expressions of paths that must not be in the root image."""
@@ -478,11 +482,11 @@ class KEKCertificate(_Model):
 
 
 class KeyNames(_Model):
-    """Common names of the certificates created by ``secureboot keys``."""
+    """Common names of the certificates created by ``secureboot keys``, followed by the year."""
 
-    db: str = 'tatsh-rescue recovery signing key'
+    db: str = 'tatsh-rescue recovery drive signing key'
     """Recovery signing key. Must include :py:attr:`SecureBootSettings.signer_subject`."""
-    kek: str = 'tatsh-rescue key exchange key'
+    kek: str = 'tatsh-rescue key-exchange-key'
     """Key exchange key."""
     pk: str = 'tatsh-rescue platform key'
     """Platform key."""
@@ -519,7 +523,7 @@ class SecureBootSettings(_Model):
     """Validity of new certificates in days."""
     key_names: KeyNames = Field(default_factory=KeyNames)
     """Common names of new certificates."""
-    signer_subject: str = 'recovery'
+    signer_subject: str = 'recovery drive signing key'
     """Text the signing certificate subject must include."""
     signing_certificate: Path = SYSTEM_STATE_DIR / 'keys' / 'recovery-db' / 'db.crt'
     """Certificate of the recovery db key."""

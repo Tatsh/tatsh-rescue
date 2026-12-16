@@ -112,7 +112,7 @@ def manifest() -> Manifest:
         root_hash='0123456789abcdef' * 4,
         root_size=1024,
         root_uuid='01234567-89ab-cdef-0123-456789abcdef',
-        signer='subject=CN=tatsh-rescue recovery signing key',
+        signer='subject=CN=tatsh-rescue recovery drive signing key 2026',
         stage3='stage3-amd64-systemd-20261213T170451Z.tar.xz',
         verity_uuid='01234567-89ab-cdef-0123-456789abcdef',
     )

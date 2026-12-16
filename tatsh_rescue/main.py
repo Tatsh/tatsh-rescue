@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 import json
 import logging
 import os
+import shlex
 import sys
 
 from bascom import setup_logging
@@ -22,23 +23,24 @@ import niquests
 from .build import IMAGE_SETTINGS, build, read_manifest
 from .config import APP_NAME, CONFIG_PATH, ConfigError, Settings, load_settings
 from .devices import Drive, block_devices, find_drive, has_rescue_layout, usb_drives
-from .dig import parse_dig, short_answers
+from .dig import DigUnsupported, parse_dig, short_answers
 from .errors import RescueError
 from .knownhosts import write_known_hosts
 from .privilege import run_as_root
 from .progress import DisplayHandler, ProgressDisplay, reporting, step
 from .rescue import (
-    LOGIN_MARKER,
     close_vault,
     host_key_fingerprints,
     load_vault,
     offer_login,
     open_vault,
     selftest,
+    sshd_running,
+    start_login,
 )
 from .secureboot import find_private_keys, generate_keys, reset
 from .sync import sync_vault
-from .system import is_root, output
+from .system import completed, is_root
 from .update import update
 from .vault import mount_vault, store_passphrase, unmount_vault
 from .vm import boot_and_test
@@ -58,6 +60,9 @@ IMAGE_SETTINGS_PATH = Path('/') / IMAGE_SETTINGS
 """
 
 _STDERR_FD = 2
+_YES = frozenset({'Y', 'y', 'yes'})
+_DIG_RESOLVE_FAILED_STATUS = 9
+_DIG_USAGE_STATUS = 2
 
 
 def _setup_logging(*, debug: bool) -> None:
@@ -686,14 +691,44 @@ async def rescue_login_command(ctx: click.Context) -> None:
 
     Prompts go to standard error. Use as ``eval "$(tatsh-rescue rescue login)"``.
     """
-    if not is_root() or await anyio.Path(LOGIN_MARKER).exists():
+    if not is_root() or not await start_login():
         return
-    for line in await host_key_fingerprints():
-        click.echo(f'SSH host key {line}', err=True)
-    accept = click.confirm(
-        'Load Wi-Fi profiles and the SSH keys from the vault?', default=False, err=True
+    settings = _settings(ctx)
+    running = await sshd_running()
+    click.echo(
+        f'The SSH server is {"on" if running else "off"}. Compare these host key fingerprints '
+        'when you connect:',
+        err=True,
     )
-    click.echo(await offer_login(_settings(ctx), accept=accept), nl=False)
+    for line in await host_key_fingerprints():
+        click.echo(f'  {line}', err=True)
+    if not running:
+        click.echo(
+            'To start it, set a root password with `passwd`, then run `systemctl start sshd`.',
+            err=True,
+        )
+    click.echo('Run `ip -brief address` to list the addresses.', err=True)
+    click.echo(
+        'Run `drop-privs` for an unprivileged shell as a throwaway user, removed on exit.', err=True
+    )
+    click.echo(
+        f'Save logs and files encrypted in {settings.image.vault_mount}/logs after '
+        '`tatsh-rescue rescue vault open`, then run `tatsh-rescue rescue vault close`.',
+        err=True,
+    )
+    answer = click.prompt(
+        'Load Wi-Fi profiles and the SSH keys from the vault now? [y/N]',
+        default='',
+        err=True,
+        show_default=False,
+    )
+    if not (accept := answer in _YES):
+        click.echo(
+            'Skipped. Later, run `tatsh-rescue rescue load`, `eval "$(ssh-agent -s)"`, and '
+            '`ssh-add`.',
+            err=True,
+        )
+    click.echo(await offer_login(settings, accept=accept), nl=False)
 
 
 @rescue_group.group('vault')
@@ -723,19 +758,44 @@ async def rescue_vault_close_command(ctx: click.Context) -> None:
     'dig', context_settings={'allow_extra_args': True, 'ignore_unknown_options': True}
 )
 @click.argument('args', nargs=-1, type=click.UNPROCESSED)
+@click.pass_context
 @_async_command()
-async def rescue_dig_command(args: tuple[str, ...]) -> None:
-    """Query DNS through systemd-resolved with the common ``dig`` arguments."""
-    query = parse_dig(args)
+async def rescue_dig_command(ctx: click.Context, args: tuple[str, ...]) -> None:
+    """
+    Query DNS through systemd-resolved with the common ``dig`` arguments.
+
+    Every name is queried. The exit status is 9 when a query fails to resolve, 2 for arguments
+    ``resolvectl`` cannot express, and otherwise the first non-zero status of ``resolvectl``. With
+    ``DIG_STANDIN_DRYRUN`` set, the ``resolvectl`` commands are only printed.
+    """
+    try:
+        query = parse_dig(args)
+    except DigUnsupported as e:
+        click.echo(f'dig: {e}', err=True)
+        ctx.exit(_DIG_USAGE_STATUS)
     for warning in query.warnings:
-        click.echo(warning, err=True)
+        click.echo(f'dig: {warning}', err=True)
+    status = 0
     for name in query.names:
-        result = await output('resolvectl', 'query', '--legend=no', *query.options, name)
+        command = ('resolvectl', 'query', *query.options, name)
+        click.echo(
+            f"dig: This is a stand-in, not BIND's dig. Next time, run `{shlex.join(command)}`.",
+            err=True,
+        )
+        if os.environ.get('DIG_STANDIN_DRYRUN'):
+            click.echo(shlex.join(command))
+            continue
+        result = await completed(*command)
         if query.short:
-            for answer in short_answers(result):
+            for answer in short_answers(result.stdout):
                 click.echo(answer)
         else:
-            click.echo(result, nl=False)
+            click.echo(result.stdout, nl=False)
+        click.echo(result.stderr, err=True, nl=False)
+        if 'resolve call failed' in result.stdout + result.stderr:
+            status = status or _DIG_RESOLVE_FAILED_STATUS
+        status = status or result.returncode
+    ctx.exit(status)
 
 
 @rescue_group.command('selftest')

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import deque
 from contextlib import contextmanager, nullcontext
 from subprocess import PIPE, STDOUT, CalledProcessError
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 import logging
 import os
 import re
@@ -21,7 +21,17 @@ if TYPE_CHECKING:
 
     from .config import Settings
 
-__all__ = ('OUTPUT_TAIL_LINES', 'as_root', 'is_root', 'output', 'run', 'succeeds', 'time_limit')
+__all__ = (
+    'OUTPUT_TAIL_LINES',
+    'Completed',
+    'as_root',
+    'completed',
+    'is_root',
+    'output',
+    'run',
+    'succeeds',
+    'time_limit',
+)
 
 log = logging.getLogger(__name__)
 
@@ -219,6 +229,49 @@ async def output(*args: str, env: Mapping[str, str] | None = None, quiet: bool =
         If the program is not installed.
     """  # ruff: ignore[docstring-extraneous-exception]
     return (await _run(args, capture=True, env=env, quiet=quiet, stdin_data=None)).decode()
+
+
+class Completed(NamedTuple):
+    """A finished command whose exit status the caller handles."""
+
+    returncode: int
+    """Exit status."""
+    stderr: str
+    """Standard error decoded as UTF-8."""
+    stdout: str
+    """Standard output decoded as UTF-8."""
+
+
+async def completed(*args: str) -> Completed:
+    """
+    Run a command and return its exit status and output without raising for a non-zero status.
+
+    Parameters
+    ----------
+    *args : str
+        The command.
+
+    Returns
+    -------
+    Completed
+        The exit status and output.
+
+    Raises
+    ------
+    RescueError
+        If the program is not installed.
+    """
+    log.debug('Running `%s`.', shlex.join(args))
+    try:
+        proc = await anyio.run_process(args, check=False)
+    except FileNotFoundError as e:
+        msg = f'`{args[0]}` is not installed.'
+        raise RescueError(msg) from e
+    return Completed(
+        returncode=proc.returncode,
+        stderr=proc.stderr.decode(errors='replace'),
+        stdout=proc.stdout.decode(errors='replace'),
+    )
 
 
 async def succeeds(*args: str) -> bool:

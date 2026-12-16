@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 import uuid
 
@@ -25,6 +26,8 @@ if TYPE_CHECKING:
     from tests.fakes import FakeFirmware
 
 OWNER = '11111111-2222-3333-4444-555555555555'
+YEAR = datetime.now(UTC).year
+PK_DER = f'DER:tatsh-rescue platform key {YEAR}'.encode()
 OLD_DB_ENTRY = signature_list(OWNER, b'DER:machine signing key')
 
 
@@ -76,7 +79,7 @@ async def test_generate_keys(settings: Settings, firmware: FakeFirmware, tmp_pat
     vault = await _vault(settings, tmp_path)
     checks = await generate_keys(settings, vault)
     assert [c.path.name for c in checks] == ['PK.crt', 'KEK.crt', 'db.crt']
-    assert checks[2].subject == 'CN=tatsh-rescue recovery signing key'
+    assert checks[2].subject == f'CN=tatsh-rescue recovery drive signing key {YEAR}'
     assert checks[0].fingerprint == 'AA:BB'
     assert sum(1 for c in firmware.calls if c[:2] == ('openssl', 'req')) == 3
     assert (vault / 'secureboot' / 'PK.key').stat().st_mode & 0o777 == 0o400
@@ -93,7 +96,7 @@ async def test_generate_keys_errors(
             )
         }
     )
-    with pytest.raises(SecureBootError, match='must include `recovery`'):
+    with pytest.raises(SecureBootError, match='must include `recovery drive signing key`'):
         await generate_keys(named, tmp_path)
     vault = await _vault(settings, tmp_path)
     (vault / 'secureboot' / 'KEK.crt').write_text('CERT:other')
@@ -111,14 +114,14 @@ async def test_reset_full_cycle(
     assert await reset(settings, vault, apply=True, host='machine') == 'dumped'
     work = vault / 'machine' / 'secureboot'
     assert (work / 'current' / 'db.esl').read_bytes() == OLD_DB_ENTRY
-    assert (work / 'firmware' / 'PK.der').read_bytes() == b'DER:tatsh-rescue platform key'
+    assert (work / 'firmware' / 'PK.der').read_bytes() == PK_DER
     assert (work / 'firmware' / 'KEK-3.der').exists()
     assert (work / 'firmware' / 'db-append.der').exists()
     assert not any(c[0] == 'efi-updatevar' for c in firmware.calls)
     _enter_setup_mode(firmware, clear=True)
     assert await reset(settings, vault, apply=True, host='machine') == 'done'
-    assert b'DER:tatsh-rescue platform key' in firmware.read('PK')
-    assert b'DER:tatsh-rescue recovery signing key' in firmware.read('db')
+    assert PK_DER in firmware.read('PK')
+    assert f'DER:tatsh-rescue recovery drive signing key {YEAR}'.encode() in firmware.read('db')
     assert OLD_DB_ENTRY in firmware.read('db')
     assert firmware.read('dbx') == b'dbx-data'
     assert 'db is empty. Restoring the saved copy.' in caplog.text
@@ -200,7 +203,7 @@ async def test_reset_incomplete_kek(
     settings: Settings, firmware: FakeFirmware, tmp_path: Path
 ) -> None:
     vault = await _vault(settings, tmp_path)
-    firmware.set('PK', signature_list(OWNER, b'DER:tatsh-rescue platform key'))
+    firmware.set('PK', signature_list(OWNER, PK_DER))
     firmware.set('KEK', b'')
     with pytest.raises(SecureBootError, match='KEK is incomplete'):
         await reset(settings, vault, apply=True, host='machine')
@@ -289,7 +292,7 @@ async def test_reset_detects_lost_db_entry(
     await reset(settings, vault, apply=True, host='machine')
     _enter_setup_mode(firmware)
     await reset(settings, vault, apply=True, host='machine')
-    firmware.set('db', signature_list(OWNER, b'DER:tatsh-rescue recovery signing key'))
+    firmware.set('db', signature_list(OWNER, b'DER:tatsh-rescue recovery drive signing key 2026'))
     with pytest.raises(SecureBootError, match=f'db lost an entry of owner {OWNER}'):
         await reset(settings, vault, apply=True, host='machine')
 

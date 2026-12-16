@@ -17,8 +17,11 @@ With ``image.autologin`` set, ``image.autologin_user`` is logged in on ``image.a
 Loading the vault at login
 --------------------------
 
-The first interactive login of each boot runs ``tatsh-rescue rescue login``. It displays the SSH
-host key fingerprints and offers to load the vault. Accepting prompts for the vault passphrase,
+The first interactive root login of each boot runs ``tatsh-rescue rescue login``. It reports
+whether the SSH server runs, displays the SSH host key fingerprints and short hints (starting
+``sshd``, listing addresses, ``drop-privs``, and saving logs in the vault), and offers to load the
+vault. Only ``y``, ``Y``, or ``yes`` accepts. The boot is marked before the prompt, so an
+interrupted prompt does not return at the next login. Accepting prompts for the vault passphrase,
 then:
 
 * Wi-Fi profiles with a stored password go to NetworkManager in memory.
@@ -60,7 +63,9 @@ DNS
 
 The rescue system uses systemd-resolved. With ``image.dig_fallback`` set, ``dig`` translates the
 common arguments (``+short``, ``-t``, ``-x``, ``+search``) to ``resolvectl query`` and explains
-the arguments it cannot translate (``@server``, ``+trace``, zone transfers).
+the arguments it cannot translate (``@server``, ``+trace``, zone transfers) with exit status 2.
+Every name is queried. A name that fails to resolve gives exit status 9. With
+``DIG_STANDIN_DRYRUN`` set, ``dig`` only prints the ``resolvectl`` commands.
 
 Self-test
 ---------

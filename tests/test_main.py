@@ -14,6 +14,7 @@ from tatsh_rescue.main import main
 from tatsh_rescue.progress import DisplayHandler, status, step
 from tatsh_rescue.rescue import CheckResult, LoadResult
 from tatsh_rescue.secureboot import KeyCheck, PrivateKeyMatch
+from tatsh_rescue.system import Completed
 from tatsh_rescue.vm import SelfTestResult
 
 if TYPE_CHECKING:
@@ -455,33 +456,40 @@ def test_rescue_vault(runner: CliRunner, mocker: MockerFixture) -> None:
 
 
 @pytest.mark.usefixtures('as_root')
-@pytest.mark.parametrize(('answer', 'accepted'), [('y\n', True), ('\n', False)])
+@pytest.mark.parametrize(
+    ('answer', 'accepted', 'running'),
+    [('y\n', True, False), ('yes\n', True, True), ('\n', False, False), ('n\n', False, True)],
+)
 def test_rescue_login(
-    runner: CliRunner, mocker: MockerFixture, tmp_path: Path, answer: str, *, accepted: bool
+    runner: CliRunner, mocker: MockerFixture, answer: str, *, accepted: bool, running: bool
 ) -> None:
-    mocker.patch('tatsh_rescue.main.LOGIN_MARKER', tmp_path / 'marker')
+    mocker.patch('tatsh_rescue.main.start_login', return_value=True)
+    mocker.patch('tatsh_rescue.main.sshd_running', return_value=running)
     mocker.patch('tatsh_rescue.main.host_key_fingerprints', return_value=['256 SHA256:x (ED25519)'])
     offer = mocker.patch('tatsh_rescue.main.offer_login', return_value='eval code\n')
     result = runner.invoke(main, ['rescue', 'login'], input=answer)
     assert result.exit_code == 0
-    assert 'SSH host key 256 SHA256:x (ED25519)' in result.output
+    assert f'The SSH server is {"on" if running else "off"}.' in result.output
+    assert '  256 SHA256:x (ED25519)\n' in result.output
+    assert ('systemctl start sshd' in result.output) is not running
+    assert ('Skipped.' in result.output) is not accepted
     assert result.output.endswith('eval code\n')
     assert offer.call_args.kwargs == {'accept': accepted}
 
 
 @pytest.mark.usefixtures('not_root')
-def test_rescue_login_not_root(runner: CliRunner, mocker: MockerFixture, tmp_path: Path) -> None:
-    mocker.patch('tatsh_rescue.main.LOGIN_MARKER', tmp_path / 'marker')
+def test_rescue_login_not_root(runner: CliRunner, mocker: MockerFixture) -> None:
+    start = mocker.patch('tatsh_rescue.main.start_login')
     offer = mocker.patch('tatsh_rescue.main.offer_login')
     result = runner.invoke(main, ['rescue', 'login'])
     assert not result.output
+    start.assert_not_called()
     offer.assert_not_called()
 
 
 @pytest.mark.usefixtures('as_root')
-def test_rescue_login_once(runner: CliRunner, mocker: MockerFixture, tmp_path: Path) -> None:
-    (marker := tmp_path / 'marker').touch()
-    mocker.patch('tatsh_rescue.main.LOGIN_MARKER', marker)
+def test_rescue_login_once(runner: CliRunner, mocker: MockerFixture) -> None:
+    mocker.patch('tatsh_rescue.main.start_login', return_value=False)
     offer = mocker.patch('tatsh_rescue.main.offer_login')
     result = runner.invoke(main, ['rescue', 'login'])
     assert not result.output
@@ -491,18 +499,58 @@ def test_rescue_login_once(runner: CliRunner, mocker: MockerFixture, tmp_path: P
 @pytest.mark.parametrize('short', [True, False])
 def test_rescue_dig(runner: CliRunner, mocker: MockerFixture, *, short: bool) -> None:
     resolved = 'example.com: 192.0.2.1  -- link: eth0\n'
-    output = mocker.patch('tatsh_rescue.main.output', return_value=resolved)
+    run = mocker.patch(
+        'tatsh_rescue.main.completed',
+        return_value=Completed(returncode=0, stderr='', stdout=resolved),
+    )
     args = ['rescue', 'dig', '+dnssec', 'example.com', *(['+short'] if short else [])]
     result = runner.invoke(main, args)
     assert result.exit_code == 0
-    assert 'ignored' in result.output
+    assert 'dig: +dnssec is ignored' in result.output
+    assert "dig: This is a stand-in, not BIND's dig." in result.output
     assert result.output.endswith('192.0.2.1\n' if short else resolved)
-    assert output.call_args.args[:2] == ('resolvectl', 'query')
+    assert run.call_args.args[:2] == ('resolvectl', 'query')
+    assert ('--legend=no' in run.call_args.args) is short
+
+
+def test_rescue_dig_continues_after_failure(runner: CliRunner, mocker: MockerFixture) -> None:
+    run = mocker.patch(
+        'tatsh_rescue.main.completed',
+        side_effect=[
+            Completed(returncode=1, stderr='a: resolve call failed: no such host\n', stdout=''),
+            Completed(returncode=0, stderr='', stdout='b: 192.0.2.2\n'),
+            Completed(returncode=3, stderr='', stdout=''),
+        ],
+    )
+    result = runner.invoke(main, ['rescue', 'dig', '-q', 'a', '-q', 'b', '-q', 'c'])
+    assert result.exit_code == 9
+    assert run.call_count == 3
+    assert 'resolve call failed' in result.output
+    assert 'b: 192.0.2.2\n' in result.output
+
+
+def test_rescue_dig_status(runner: CliRunner, mocker: MockerFixture) -> None:
+    mocker.patch(
+        'tatsh_rescue.main.completed', return_value=Completed(returncode=3, stderr='', stdout='')
+    )
+    assert runner.invoke(main, ['rescue', 'dig', 'example.com']).exit_code == 3
+
+
+def test_rescue_dig_dry_run(
+    runner: CliRunner, mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv('DIG_STANDIN_DRYRUN', '1')
+    run = mocker.patch('tatsh_rescue.main.completed')
+    result = runner.invoke(main, ['rescue', 'dig', 'example.com'])
+    assert result.exit_code == 0
+    assert result.output.endswith('resolvectl query -t A example.com\n')
+    run.assert_not_called()
 
 
 def test_rescue_dig_unsupported(runner: CliRunner) -> None:
     result = runner.invoke(main, ['rescue', 'dig', '@192.0.2.53', 'example.com'])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
+    assert 'dig: @192.0.2.53 is not supported' in result.output
     assert 'Run `resolvectl query [-t TYPE] NAME` directly' in result.output
 
 

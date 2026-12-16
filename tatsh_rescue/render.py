@@ -19,7 +19,6 @@ if TYPE_CHECKING:
 
 __all__ = (
     'LOGIN_HOOK',
-    'SSH_KEYGEN_UNIT',
     'autologin_dropin',
     'bashrc',
     'dig_wrapper',
@@ -31,24 +30,10 @@ __all__ = (
     'package_file',
     'repos_conf',
     'ssh_config',
+    'ssh_keygen_unit',
     'sysctl_conf',
 )
 
-SSH_KEYGEN_UNIT = """[Unit]
-Description=Generate SSH host keys (sshd is not started)
-Before=getty.target sshd.service
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/ssh-keygen -A
-
-[Install]
-WantedBy=multi-user.target
-"""
-"""systemd unit that creates SSH host keys at boot.
-
-:meta hide-value:
-"""
 LOGIN_HOOK = """# Offer to load the vault on the first interactive root login of each boot.
 case $- in
 *i*) eval "$(tatsh-rescue rescue login)" ;;
@@ -222,6 +207,30 @@ def autologin_dropin(image: ImageSettings) -> str | None:
     return (
         '[Service]\nExecStart=\n'
         f'ExecStart=-/sbin/agetty --autologin {image.autologin_user} --noclear %I $TERM\n'
+    )
+
+
+def ssh_keygen_unit(image: ImageSettings) -> str | None:
+    """
+    Write the systemd unit that creates SSH host keys at boot, before the console login.
+
+    Parameters
+    ----------
+    image : ImageSettings
+        Image settings.
+
+    Returns
+    -------
+    str | None
+        File contents, or :py:data:`None` when host keys are not generated.
+    """
+    if not image.generate_ssh_host_keys:
+        return None
+    return (
+        '[Unit]\nDescription=Generate SSH host keys (sshd is not started)\n'
+        f'Before=getty@{image.autologin_tty}.service getty.target sshd.service\n\n'
+        '[Service]\nType=oneshot\nExecStart=/usr/bin/ssh-keygen -A\n\n'
+        '[Install]\nWantedBy=multi-user.target\n'
     )
 
 

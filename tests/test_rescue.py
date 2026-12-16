@@ -16,6 +16,8 @@ from tatsh_rescue.rescue import (
     offer_login,
     open_vault,
     selftest,
+    sshd_running,
+    start_login,
 )
 
 if TYPE_CHECKING:
@@ -134,8 +136,20 @@ async def test_offer_login_without_keys(
     load = mocker.patch('tatsh_rescue.rescue.load_vault')
     load.return_value.ssh_keys = ()
     assert not await offer_login(settings, accept=accept)
-    assert (rescue_root / 'run' / 'login.offered').exists()
     assert load.called is accept
+
+
+@pytest.mark.usefixtures('rescue_root')
+async def test_start_login() -> None:
+    assert await start_login()
+    assert not await start_login()
+
+
+@pytest.mark.parametrize('active', [False, True])
+async def test_sshd_running(mocker: MockerFixture, *, active: bool) -> None:
+    succeeds = mocker.patch('tatsh_rescue.rescue.succeeds', return_value=active)
+    assert await sshd_running() is active
+    succeeds.assert_called_once_with('systemctl', 'is-active', '--quiet', 'sshd.service')
 
 
 async def test_offer_login_adds_keys(
@@ -156,7 +170,11 @@ async def test_open_vault(
 ) -> None:
     settings = settings.updated('image', vault_mount=tmp_path / 'vault')
     mocker.patch('tatsh_rescue.rescue.succeeds', return_value=mounted)
-    mocker.patch('tatsh_rescue.rescue.anyio.Path.exists', return_value=mapped)
+    mocker.patch(
+        'tatsh_rescue.rescue.anyio.Path.exists',
+        autospec=True,
+        side_effect=lambda path: mapped and path.name == 'rescue-vault',
+    )
     mocker.patch('tatsh_rescue.rescue.boot_vault_partition', return_value=Path('/dev/sdb4'))
     run = mocker.patch('tatsh_rescue.rescue.run')
     assert await open_vault(settings) == tmp_path / 'vault'
@@ -164,6 +182,31 @@ async def test_open_vault(
     assert ('cryptsetup' in commands) is (not mounted and not mapped)
     assert ('mount' in commands) is not mounted
     assert (tmp_path / 'vault' / 'logs').is_dir() is not mounted
+
+
+async def test_open_vault_while_loading(mocker: MockerFixture, settings: Settings) -> None:
+    mocker.patch('tatsh_rescue.rescue.succeeds', return_value=False)
+    mocker.patch(
+        'tatsh_rescue.rescue.anyio.Path.exists',
+        autospec=True,
+        side_effect=lambda path: path.name == 'rescue-load-vault',
+    )
+    run = mocker.patch('tatsh_rescue.rescue.run')
+    with pytest.raises(RescueError, match='is using the vault'):
+        await open_vault(settings)
+    run.assert_not_called()
+
+
+async def test_load_vault_while_open(mocker: MockerFixture, settings: Settings) -> None:
+    mocker.patch(
+        'tatsh_rescue.rescue.anyio.Path.exists',
+        autospec=True,
+        side_effect=lambda path: path.name == 'rescue-vault',
+    )
+    run = mocker.patch('tatsh_rescue.rescue.run')
+    with pytest.raises(RescueError, match='The vault is open read-write'):
+        await load_vault(settings)
+    run.assert_not_called()
 
 
 @pytest.mark.parametrize(

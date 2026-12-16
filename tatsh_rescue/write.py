@@ -349,20 +349,32 @@ async def attach_test_image(settings: Settings) -> AsyncGenerator[Drive]:
     """  # ruff: ignore[docstring-extraneous-exception]
     image = anyio.Path(settings.vm.test_image)
     await image.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    await image.parent.chmod(0o700)
+    owner = (
+        f'{uid}:{gid}'
+        if (uid := os.environ.get('SUDO_UID')) and (gid := os.environ.get('SUDO_GID'))
+        else None
+    )
+    if owner:
+        await run('chown', owner, str(image.parent))
     if not await image.exists():
         log.info('Creating `%s`.', settings.vm.test_image)
         async with await anyio.open_file(settings.vm.test_image, 'wb') as f:
             await f.truncate(settings.vm.test_image_size)
-        await image.chmod(0o600)
-    loop = Path(
-        (
-            await output('losetup', '--partscan', '--show', '--find', str(settings.vm.test_image))
-        ).strip()
+    await image.chmod(0o600)
+    attached = await output(
+        'losetup', '--noheadings', '--output', 'NAME', '--associated', str(image)
     )
+    if loop_name := next(iter(attached.split()), None):
+        log.info('Reusing loop device `%s` of an earlier run.', loop_name)
+    else:
+        loop_name = await output('losetup', '--partscan', '--show', '--find', str(image))
+    loop = Path(loop_name.strip())
     try:
         await run('udevadm', 'settle', f'--timeout={_SETTLE_SECONDS}')
         yield await describe(loop, TEST_IMAGE_SERIAL)
     finally:
         await run('losetup', '--detach', str(loop))
-        if (uid := os.environ.get('SUDO_UID')) and (gid := os.environ.get('SUDO_GID')):
-            await run('chown', f'{uid}:{gid}', str(settings.vm.test_image))
+        if owner:
+            await run('chown', owner, str(image))
+        await image.chmod(0o600)

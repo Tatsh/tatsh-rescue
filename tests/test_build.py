@@ -113,7 +113,7 @@ async def test_build_existing_chroot_with_mei(
 ) -> None:
     _with_marker(build_system)
     (build_system.settings.build.chroot / 'etc/resolv.conf').unlink()
-    (build_system.settings.build.chroot / 'boot/memtest64.efi').unlink()
+    (build_system.settings.build.chroot / 'boot/memtest86plus/memtest.efi64').unlink()
     build_system.settings.known_hosts.path.unlink()
     mei_dir = tmp_path / 'mei'
     mei_dir.mkdir()
@@ -338,6 +338,15 @@ async def test_read_bash_scripts(settings: Settings, tmp_path: Path) -> None:
     settings = settings.updated('image', bash=BashSettings(files=(tmp_path / 'missing.bash',)))
     with pytest.raises(BuildError, match=r'Cannot read bash script `.*missing\.bash`'):
         await read_bash_scripts(settings)
+
+
+async def test_check_mei_archives_needs_7z(
+    mocker: MockerFixture, settings: Settings, tmp_path: Path
+) -> None:
+    mocker.patch('tatsh_rescue.build.shutil.which', return_value=None)
+    settings = settings.model_copy(update={'mei': MEISettings(directory=tmp_path)})
+    with pytest.raises(BuildError, match='Missing programs: 7z'):
+        await check_mei_archives(settings)
 
 
 async def test_check_mei_archives(settings: Settings, tmp_path: Path) -> None:

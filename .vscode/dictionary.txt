@@ -77,6 +77,7 @@ dosfstools
 dracutmodules
 dropin
 drwxr
+dryrun
 dunder
 efibootmgr
 efikeys
@@ -149,6 +150,7 @@ launchable
 lextudio
 libera
 libjsonnet
+libpango
 libsonnet
 linters
 listvars
@@ -296,6 +298,7 @@ soupsieve
 sphinxcontrib
 sshfp
 sshfs
+standin
 startvm
 statusline
 storageattach

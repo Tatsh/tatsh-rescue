@@ -36,6 +36,8 @@ __all__ = (
     'offer_login',
     'open_vault',
     'selftest',
+    'sshd_running',
+    'start_login',
 )
 
 log = logging.getLogger(__name__)
@@ -142,6 +144,9 @@ async def boot_vault_partition(settings: Settings) -> Path:
 
 @asynccontextmanager
 async def _mounted_read_only(settings: Settings) -> AsyncGenerator[Path]:
+    if await anyio.Path(f'/dev/mapper/{_OPEN_MAP}').exists():
+        msg = 'The vault is open read-write. Run `tatsh-rescue rescue vault close` first.'
+        raise RescueError(msg)
     part = await boot_vault_partition(settings)
     log.info('Opening the vault on `%s` read-only.', part)
     await run('cryptsetup', 'open', '--readonly', str(part), _LOAD_MAP, interactive=True)
@@ -253,11 +258,15 @@ async def open_vault(settings: Settings) -> Path:
     Raises
     ------
     RescueError
-        If the vault partition of the boot drive is not found or a command fails.
-    """  # ruff: ignore[docstring-extraneous-exception]
+        If ``tatsh-rescue rescue load`` is using the vault, the vault partition of the boot drive
+        is not found, or a command fails.
+    """
     target = settings.image.vault_mount
     if await succeeds('findmnt', '--mountpoint', str(target)):
         return target
+    if await anyio.Path(f'/dev/mapper/{_LOAD_MAP}').exists():
+        msg = '`tatsh-rescue rescue load` is using the vault. Try again when it finishes.'
+        raise RescueError(msg)
     part = await boot_vault_partition(settings)
     if not await anyio.Path(f'/dev/mapper/{_OPEN_MAP}').exists():
         await run('cryptsetup', 'open', str(part), _OPEN_MAP, interactive=True)
@@ -304,6 +313,35 @@ async def host_key_fingerprints(ssh_dir: Path = SSH_DIR) -> list[str]:
     ]
 
 
+async def start_login() -> bool:
+    """
+    Mark the vault as offered in this boot.
+
+    The mark is made before the prompt. An interrupted prompt is not repeated.
+
+    Returns
+    -------
+    bool
+        Whether this is the first offer of this boot.
+    """
+    if await (marker := anyio.Path(LOGIN_MARKER)).exists():
+        return False
+    await marker.touch()
+    return True
+
+
+async def sshd_running() -> bool:
+    """
+    Check whether the SSH server runs.
+
+    Returns
+    -------
+    bool
+        Whether ``sshd.service`` is active.
+    """
+    return await succeeds('systemctl', 'is-active', '--quiet', 'sshd.service')
+
+
 async def offer_login(settings: Settings, *, accept: bool) -> str:
     """
     Load the vault when accepted and return shell code for the login shell to evaluate.
@@ -320,7 +358,6 @@ async def offer_login(settings: Settings, *, accept: bool) -> str:
     str
         Shell code that starts ``ssh-agent`` and adds the loaded keys, or an empty string.
     """
-    await anyio.Path(LOGIN_MARKER).touch()
     if not accept:
         return ''
     result = await load_vault(settings)

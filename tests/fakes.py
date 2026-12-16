@@ -45,7 +45,7 @@ class FakeBuildSystem:
     root_size: int = 1024
     sbverify_fails: bool = False
     site_packages: bool = True
-    subject: str = 'subject=CN=tatsh-rescue recovery signing key'
+    subject: str = 'subject=CN=tatsh-rescue recovery drive signing key 2026'
     umount_fails: bool = False
 
     def make_chroot(self) -> None:
@@ -58,7 +58,8 @@ class FakeBuildSystem:
             profile.symlink_to(f'../../var/db/repos/gentoo/profiles/{self.settings.build.profile}')
         (root / 'etc/os-release').write_text('NAME=Gentoo\n', encoding='utf-8')
         (root / f'lib/modules/{KERNEL}/vmlinuz').write_bytes(b'kernel')
-        (root / 'boot/memtest64.efi').write_bytes(b'memtest')
+        (root / 'boot/memtest86plus').mkdir(exist_ok=True)
+        (root / 'boot/memtest86plus/memtest.efi64').write_bytes(b'memtest')
         (root / 'etc/machine-id').write_bytes(b'')
         (root / 'etc/resolv.conf').write_text('nameserver 127.0.0.53\n', encoding='utf-8')
         (root / 'var/lib/portage/world').write_text('', encoding='utf-8')

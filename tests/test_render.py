@@ -22,6 +22,7 @@ from tatsh_rescue.render import (
     package_file,
     repos_conf,
     ssh_config,
+    ssh_keygen_unit,
     sysctl_conf,
 )
 
@@ -109,6 +110,13 @@ def test_bash_files_expand_home() -> None:
     assert BashSettings(files=(Path('~/functions.bash'),)).files == (
         Path.home() / 'functions.bash',
     )
+
+
+def test_ssh_keygen_unit() -> None:
+    unit = ssh_keygen_unit(ImageSettings(autologin_tty='tty2'))
+    assert unit is not None
+    assert 'Before=getty@tty2.service getty.target sshd.service\n' in unit
+    assert ssh_keygen_unit(ImageSettings(generate_ssh_host_keys=False)) is None
 
 
 def test_static_files() -> None:

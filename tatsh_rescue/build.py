@@ -383,6 +383,7 @@ async def check_mei_archives(settings: Settings) -> None:
     """
     if (directory := settings.mei.directory) is None:
         return
+    check_tools(('7z',))
     for archive in settings.mei.archives:
         path = directory / archive.name
         if not await anyio.Path(path).is_file():
@@ -657,7 +658,7 @@ async def _configure_rootfs(settings: Settings, bash_scripts: Iterable[str]) -> 
     )
     await _install_optional(
         root / 'etc/systemd/system/rescue-ssh-keygen.service',
-        render.SSH_KEYGEN_UNIT if image.generate_ssh_host_keys else None,
+        render.ssh_keygen_unit(image),
     )
     await _install_optional(
         root / 'etc/ssh/ssh_config.d/50-tatsh-rescue.conf', render.ssh_config(image.ssh_hosts)
@@ -845,7 +846,7 @@ async def _esp(settings: Settings, version: str, kernel: Path, root_hash: str) -
     await _install(esp / 'loader/loader.conf', render.loader_conf(image))
     memtests = sorted([
         Path(p)
-        async for p in anyio.Path(settings.build.chroot / 'boot').glob('memtest*.efi*')
+        async for p in anyio.Path(settings.build.chroot / 'boot').rglob('memtest*.efi*')
         if await p.is_file()
     ])
     if image.memtest:

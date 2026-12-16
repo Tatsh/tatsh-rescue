@@ -11,7 +11,16 @@ import pytest
 
 from tatsh_rescue.errors import CommandFailed, CommandTimedOut, RescueError
 from tatsh_rescue.progress import ProgressDisplay, reporting, step
-from tatsh_rescue.system import as_root, is_root, output, run, succeeds, time_limit
+from tatsh_rescue.system import (
+    Completed,
+    as_root,
+    completed,
+    is_root,
+    output,
+    run,
+    succeeds,
+    time_limit,
+)
 
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
@@ -89,6 +98,17 @@ async def test_succeeds(mocker: MockerFixture, returncode: int, *, expected: boo
         'tatsh_rescue.system.anyio.run_process', return_value=CompletedProcess(('x',), returncode)
     )
     assert await succeeds('x') is expected
+
+
+async def test_completed() -> None:
+    result = await completed('sh', '-c', 'echo out; echo err >&2; exit 3')
+    assert result == Completed(returncode=3, stderr='err\n', stdout='out\n')
+
+
+async def test_completed_not_installed(mocker: MockerFixture) -> None:
+    mocker.patch('tatsh_rescue.system.anyio.run_process', side_effect=FileNotFoundError)
+    with pytest.raises(RescueError, match='`x` is not installed'):
+        await completed('x')
 
 
 async def test_succeeds_not_installed(mocker: MockerFixture) -> None:

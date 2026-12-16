@@ -213,20 +213,28 @@ async def test_attach_test_image(
     else:
         monkeypatch.delenv('SUDO_UID', raising=False)
     settings = settings.updated('vm', test_image_size=4096)
-    mocker.patch('tatsh_rescue.write.output', return_value='/dev/loop7\n')
+    output = mocker.patch('tatsh_rescue.write.output', side_effect=['', '/dev/loop7\n'])
     describe = mocker.patch('tatsh_rescue.write.describe', return_value=drive)
     run = mocker.patch('tatsh_rescue.write.run')
     async with attach_test_image(settings) as found:
         assert found is drive
     assert describe.call_args.args == (Path('/dev/loop7'), 'test-image')
-    assert settings.vm.test_image.stat().st_size == 4096
-    assert settings.vm.test_image.stat().st_mode & 0o777 == 0o600
+    assert output.call_args.args[:3] == ('losetup', '--partscan', '--show')
+    image = settings.vm.test_image
+    assert image.stat().st_size == 4096
+    assert image.stat().st_mode & 0o777 == 0o600
+    assert image.parent.stat().st_mode & 0o777 == 0o700
     commands = [c.args for c in run.call_args_list]
     assert ('losetup', '--detach', '/dev/loop7') in commands
-    assert (('chown', '1000:1000', str(settings.vm.test_image)) in commands) is sudo
-    with settings.vm.test_image.open('r+b') as f:
+    assert (('chown', '1000:1000', str(image)) in commands) is sudo
+    assert (('chown', '1000:1000', str(image.parent)) in commands) is sudo
+    with image.open('r+b') as f:
         f.write(b'marker')
+    image.chmod(0o644)
+    output.side_effect = ['/dev/loop3\n']
     async with attach_test_image(settings):
         pass
-    assert settings.vm.test_image.read_bytes().startswith(b'marker')
-    assert settings.vm.test_image.stat().st_size == 4096
+    assert describe.call_args.args == (Path('/dev/loop3'), 'test-image')
+    assert image.read_bytes().startswith(b'marker')
+    assert image.stat().st_size == 4096
+    assert image.stat().st_mode & 0o777 == 0o600

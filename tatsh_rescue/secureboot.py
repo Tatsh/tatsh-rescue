@@ -308,7 +308,7 @@ async def generate_keys(settings: Settings, directory: Path) -> list[KeyCheck]:
                 '-days',
                 str(secure_boot.key_days),
                 '-subj',
-                f'/CN={common_name}',
+                f'/CN={common_name} {datetime.now(UTC).year}',
                 '-keyout',
                 str(key),
                 '-out',
