@@ -45,6 +45,7 @@ __all__ = (
     'download',
     'in_chroot',
     'latest_stage3',
+    'read_bash_scripts',
     'read_manifest',
     'runtime_requirements',
     'sha256',
@@ -392,6 +393,35 @@ async def check_mei_archives(settings: Settings) -> None:
             raise BuildError(msg)
 
 
+async def read_bash_scripts(settings: Settings) -> list[str]:
+    """
+    Read the bash scripts appended to the interactive bash settings of the rescue system.
+
+    Parameters
+    ----------
+    settings : Settings
+        Settings with the list of scripts.
+
+    Returns
+    -------
+    list[str]
+        Contents of each script, in order.
+
+    Raises
+    ------
+    BuildError
+        If a script cannot be read.
+    """
+    scripts: list[str] = []
+    for path in settings.image.bash.files:
+        try:
+            scripts.append(await anyio.Path(path).read_text(encoding='utf-8'))
+        except OSError as e:
+            msg = f'Cannot read bash script `{path}`: {e.strerror}.'
+            raise BuildError(msg) from e
+    return scripts
+
+
 async def in_chroot(settings: Settings, script: str, *, capture: bool = False) -> str:
     """
     Run a shell script in the build chroot with a clean environment.
@@ -613,7 +643,7 @@ async def _install_tool(settings: Settings) -> None:
     await _install(settings.build.chroot / IMAGE_SETTINGS, settings.model_dump_json(indent=2))
 
 
-async def _configure_rootfs(settings: Settings) -> None:
+async def _configure_rootfs(settings: Settings, bash_scripts: Iterable[str]) -> None:
     root = settings.build.chroot
     image = settings.image
     await _install(root / 'etc/hostname', f'{image.hostname}\n')
@@ -636,7 +666,9 @@ async def _configure_rootfs(settings: Settings) -> None:
     await _install_optional(
         root / 'usr/local/bin/dig', render.dig_wrapper() if image.dig_fallback else None, 0o755
     )
-    await _install(root / 'etc/bash/bashrc.d/50-tatsh-rescue.bash', render.bashrc(image.bash))
+    await _install(
+        root / 'etc/bash/bashrc.d/50-tatsh-rescue.bash', render.bashrc(image.bash, bash_scripts)
+    )
     await _install(root / 'etc/profile.d/zz-tatsh-rescue.sh', render.LOGIN_HOOK)
     if await anyio.Path(settings.known_hosts.path).is_file():
         await _install(
@@ -878,13 +910,14 @@ async def build(
     Raises
     ------
     BuildError
-        If a tool, the signing key, an Intel ME archive, the stage3, or a built file is missing or
-        does not verify.
+        If a tool, the signing key, a bash script, an Intel ME archive, the stage3, or a built file
+        is missing or does not verify.
     """  # ruff: ignore[docstring-extraneous-exception]
-    with step('Check the tools, the signing key, and the Intel ME archives'):
+    with step('Check the tools, the signing key, the bash scripts, and the Intel ME archives'):
         check_tools(REQUIRED_TOOLS)
         subject = await signer_subject(settings)
         log.info('Signing with %s.', subject)
+        bash_scripts = await read_bash_scripts(settings)
         await check_mei_archives(settings)
     async with anyio.TemporaryDirectory() as tmp_name:
         tmp = Path(tmp_name)
@@ -910,7 +943,7 @@ async def build(
                 await _emerge(settings)
             with step('Configure the rescue system'):
                 await _install_tool(settings)
-                await _configure_rootfs(settings)
+                await _configure_rootfs(settings, bash_scripts)
                 intel_me = await _install_mei(settings, tmp)
             with step('Build the initrd'):
                 version, kernel = await _kernel(settings)

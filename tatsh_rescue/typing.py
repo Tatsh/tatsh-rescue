@@ -2,10 +2,26 @@
 
 from __future__ import annotations
 
-from typing import Literal, NotRequired, TypedDict
+from pathlib import Path
+from typing import Annotated, Literal, NotRequired, TypedDict
 
-__all__ = ('FailurePhase', 'LsblkDevice', 'LsblkOutput', 'ResetPhase', 'SettingsSection')
+from pydantic import AfterValidator
 
+__all__ = (
+    'ExpandedPath',
+    'FailurePhase',
+    'LsblkDevice',
+    'LsblkOutput',
+    'ResetPhase',
+    'SettingsSection',
+)
+
+type ExpandedPath = Annotated[Path, AfterValidator(Path.expanduser)]
+"""
+Path with a leading ``~`` expanded to the home directory of the user who loads the settings.
+
+:meta hide-value:
+"""
 type FailurePhase = Literal['append', 'keys', 'restore']
 """
 Step of a Secure Boot variable write that failed.

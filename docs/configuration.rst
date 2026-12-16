@@ -52,8 +52,8 @@ Sections
    ``autologin_user``, ``autologin_tty``), read-only ESP (``esp_read_only``), the ``dig`` stand-in
    (``dig_fallback``), console log level, enabled and disabled services, SSH host key generation,
    SSH client hosts (``ssh_hosts``), the SSH keys loaded from the vault (``ssh_keys``), bash
-   settings (``[image.bash]``, including aliases and functions), the kernel command line, the boot
-   menu timeout, memtest86+, and the self-test commands.
+   settings (``[image.bash]``, including aliases and appended script files), the kernel command
+   line, the boot menu timeout, memtest86+, and the self-test commands.
 
 ``[drives]``
    Partition names and sizes, the optional ``serial``, the vault mapping name and mount point, and
@@ -102,9 +102,7 @@ Example
    [image.bash]
    set_options = ["vi"]
    environment = { EDITOR = "nano" }
-
-   [image.bash.functions]
-   enter ='mkdir -p "$1" && cd "$1"'
+   files = ["~/.config/tatsh-rescue/functions.bash"]
 
    [portage]
    packages = ["app-editors/nano", "sys-fs/cryptsetup", "sys-kernel/gentoo-kernel"]

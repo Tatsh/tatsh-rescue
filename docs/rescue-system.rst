@@ -43,15 +43,17 @@ creates ``logs/`` in it for notes and logs that need to persist.
 Shell
 -----
 
-Aliases, functions, exported variables, ``shopt`` and ``set -o`` options, readline variables, and
-key bindings come from ``[image.bash]``. ``drop-privs`` (a shell as a throwaway unprivileged user),
-``lll`` (list symbolic links), and ``man`` with colours are always defined. Each entry of
-``image.bash.functions`` maps a function name to its body:
+Aliases, exported variables, ``shopt`` and ``set -o`` options, readline variables, and key
+bindings come from ``[image.bash]``. ``drop-privs`` (a shell as a throwaway unprivileged user),
+``lll`` (list symbolic links), and ``man`` with colours are always defined. Functions and other
+bash code go in script files listed in ``image.bash.files``. The build appends each file to the
+bash settings of the rescue system, in order, and stops before it starts when a file cannot be
+read:
 
 .. code-block:: toml
 
-   [image.bash.functions]
-   enter = 'mkdir -p "$1" && cd "$1"'
+   [image.bash]
+   files = ["~/.config/tatsh-rescue/functions.bash"]
 
 DNS
 ---

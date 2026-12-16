@@ -87,12 +87,6 @@ def _words(values: Iterable[str]) -> str:
     return ' '.join(values)
 
 
-def _indented(body: str) -> str:
-    return '\n'.join(
-        f'    {line}' if line.strip() else '' for line in body.strip('\n').splitlines()
-    )
-
-
 def make_conf(portage: PortageSettings, jobs: int) -> str:
     """
     Write ``make.conf``.
@@ -272,17 +266,19 @@ def ssh_config(hosts: Iterable[SSHHost]) -> str | None:
     return '\n'.join(blocks) or None
 
 
-def bashrc(bash: BashSettings) -> str:
+def bashrc(bash: BashSettings, scripts: Iterable[str] = ()) -> str:
     """
     Write the interactive bash settings (``/etc/bash/bashrc.d``).
 
     ``drop-privs`` (an unprivileged shell as a throwaway user), ``lll`` (list symbolic links), and
-    ``man`` with colours are always defined. Functions from the settings follow the aliases.
+    ``man`` with colours are always defined.
 
     Parameters
     ----------
     bash : BashSettings
         Bash settings.
+    scripts : Iterable[str]
+        Contents of the files in ``bash.files``, appended in order.
 
     Returns
     -------
@@ -290,9 +286,6 @@ def bashrc(bash: BashSettings) -> str:
         File contents.
     """
     lines = [f'alias {name}={shlex.quote(value)}' for name, value in sorted(bash.aliases.items())]
-    lines.extend(
-        f'{name}() {{\n{_indented(body)}\n}}' for name, body in sorted(bash.functions.items())
-    )
     lines.extend(f'set -o {option}' for option in bash.set_options)
     lines.extend(
         f'export {name}={shlex.quote(value)}' for name, value in sorted(bash.environment.items())
@@ -304,6 +297,7 @@ def bashrc(bash: BashSettings) -> str:
         for name, value in sorted(bash.readline.items())
     )
     lines.extend(f'bind {binding}' for binding in bash.bindings)
+    lines.extend(script.rstrip('\n') for script in scripts)
     return '# shellcheck shell=bash\n' + _FUNCTIONS.lstrip() + ''.join(f'{x}\n' for x in lines)
 
 

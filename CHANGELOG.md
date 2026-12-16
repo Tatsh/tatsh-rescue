@@ -32,7 +32,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `--debug`) shows the machine in a window, and the vault prompt of the login hook is declined.
 - `-d` and `--debug` work after any command or group.
 - `known-hosts`, `drives`, `config`, and `manifest` commands.
-- Bash functions from `image.bash.functions` in the rescue system.
+- Bash script files from `image.bash.files` appended to the bash settings of the rescue system.
 - Step checklist with a spinner on a terminal, and time limits for commands that can stop
   responding.
 - Settings from defaults, `config.toml`, and command line options.

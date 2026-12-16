@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from tatsh_rescue.config import (
     BashSettings,
     DracutSettings,
@@ -98,15 +100,15 @@ def test_bashrc() -> None:
     assert 'shopt -s checkwinsize cmdhist histappend\n' in bashrc(BashSettings())
 
 
-def test_bashrc_functions() -> None:
-    text = bashrc(
-        BashSettings(
-            aliases={'ll': 'ls -l'},
-            functions={'zz': 'echo z', 'enter': 'mkdir -p "$1"\n\ncd "$1" || return\n'},
-        )
+def test_bashrc_scripts() -> None:
+    text = bashrc(BashSettings(bindings=('-x x',)), ['zz() {\n    echo z\n}\n', 'enter() { :; }'])
+    assert text.endswith('bind -x x\nzz() {\n    echo z\n}\nenter() { :; }\n')
+
+
+def test_bash_files_expand_home() -> None:
+    assert BashSettings(files=(Path('~/functions.bash'),)).files == (
+        Path.home() / 'functions.bash',
     )
-    expected = 'enter() {\n    mkdir -p "$1"\n\n    cd "$1" || return\n}\nzz() {\n    echo z\n}\n'
-    assert f"alias ll='ls -l'\n{expected}" in text
 
 
 def test_static_files() -> None:

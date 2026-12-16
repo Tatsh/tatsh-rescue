@@ -16,9 +16,11 @@ from tatsh_rescue.build import (
     chroot_mounts,
     download,
     in_chroot,
+    read_bash_scripts,
     read_manifest,
 )
 from tatsh_rescue.config import (
+    BashSettings,
     ImageSettings,
     MEIArchive,
     MEIFile,
@@ -325,6 +327,17 @@ def test_check_tools(mocker: MockerFixture) -> None:
     check_tools(('a',))
     with pytest.raises(BuildError, match='Missing programs: b'):
         check_tools(('a', 'b'))
+
+
+async def test_read_bash_scripts(settings: Settings, tmp_path: Path) -> None:
+    (tmp_path / 'b.bash').write_text('b() { :; }\n', encoding='utf-8')
+    (tmp_path / 'a.bash').write_text('a() { :; }', encoding='utf-8')
+    paths = (tmp_path / 'b.bash', tmp_path / 'a.bash')
+    settings = settings.updated('image', bash=BashSettings(files=paths))
+    assert await read_bash_scripts(settings) == ['b() { :; }\n', 'a() { :; }']
+    settings = settings.updated('image', bash=BashSettings(files=(tmp_path / 'missing.bash',)))
+    with pytest.raises(BuildError, match=r'Cannot read bash script `.*missing\.bash`'):
+        await read_bash_scripts(settings)
 
 
 async def test_check_mei_archives(settings: Settings, tmp_path: Path) -> None:

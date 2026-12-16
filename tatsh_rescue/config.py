@@ -10,6 +10,7 @@ from platformdirs import user_config_path, user_state_path
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .errors import RescueError
+from .typing import ExpandedPath  # ruff: ignore[typing-only-first-party-import]
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -296,8 +297,12 @@ class BashSettings(_Model):
         }
     )
     """Exported variables. Values are quoted for the shell."""
-    functions: dict[str, str] = Field(default_factory=dict)
-    """Function name to body. ``drop-privs``, ``lll``, and ``man`` are always defined."""
+    files: tuple[ExpandedPath, ...] = ()
+    """
+    Bash scripts appended in order after the other settings, for functions and completions.
+
+    A leading ``~`` is expanded. ``drop-privs``, ``lll``, and ``man`` are always defined.
+    """
     readline: dict[str, str] = Field(
         default_factory=lambda: {
             'completion-query-items': '200',
