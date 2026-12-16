@@ -39,8 +39,8 @@ and signs the boot chain for Secure Boot with a dedicated recovery key. It write
 USB drive that also has a LUKS-encrypted vault, and fills the vault with the recovery material of
 each machine: LUKS headers, partition tables, Secure Boot keys, SSH host keys, the etckeeper
 history, and Wi-Fi profiles with passwords from KWallet. It creates shared Secure Boot keys and
-moves each machine to them. A VirtualBox test boots the drive with the Secure Boot keys of the
-current machine and runs a self-test inside the rescue system.
+moves each machine to them. A QEMU (or VirtualBox) test boots the drive with the Secure Boot keys
+of the current machine and runs a self-test inside the rescue system.
 
 The generated rescue system supports systemd only. Packages, Portage and dracut options, bash
 settings, SSH hosts, key names, and paths all come from the configuration file. Copy the drive
@@ -74,7 +74,7 @@ Build the rescue system, then write the drive and save this machine into its vau
 tatsh-rescue update --sync
 ```
 
-Boot the drive in VirtualBox with Secure Boot and run the self-test:
+Boot the drive in QEMU with Secure Boot and run the self-test:
 
 ```shell
 tatsh-rescue vm test /dev/sdb

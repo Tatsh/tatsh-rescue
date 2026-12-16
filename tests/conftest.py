@@ -154,7 +154,7 @@ def build_system(mocker: MockerFixture, settings: Settings) -> FakeBuildSystem:
 def vbox(mocker: MockerFixture, settings: Settings, tmp_path: Path) -> FakeVBox:
     fake = FakeVBox(serial_log=settings.vm.serial_log, vm_dir=tmp_path / 'vms')
     fake.vm_dir.mkdir()
-    mocker.patch('tatsh_rescue.vm.output', side_effect=fake)
+    mocker.patch('tatsh_rescue.virtualbox.output', side_effect=fake)
     real_sleep = anyio.sleep
 
     async def short_sleep(_: float) -> None:
@@ -162,6 +162,11 @@ def vbox(mocker: MockerFixture, settings: Settings, tmp_path: Path) -> FakeVBox:
 
     mocker.patch('tatsh_rescue.vm.anyio.sleep', side_effect=short_sleep)
     return fake
+
+
+@pytest.fixture
+def vbox_settings(settings: Settings) -> Settings:
+    return settings.updated('vm', backend='virtualbox')
 
 
 @pytest.fixture

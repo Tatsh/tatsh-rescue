@@ -1,6 +1,7 @@
 aaaab
 aaaak
 aaaat
+accel
 adflag
 agetty
 amdgpu
@@ -27,6 +28,7 @@ blkid
 blockdev
 blockdevices
 bootctl
+bootindex
 bootx
 bsky
 btrfs
@@ -82,6 +84,7 @@ dunder
 efibootmgr
 efikeys
 efitools
+efivar
 efivarfs
 efivars
 ehci
@@ -211,6 +214,7 @@ norec
 norecurse
 norecursedirs
 noreplace
+nosb
 nosearch
 nosuid
 nosymfollow
@@ -219,6 +223,7 @@ nsec
 nullglob
 numpy
 numpydoc
+nvdata
 nvme
 ohci
 oneline
@@ -228,6 +233,7 @@ openpgpkey
 openrc
 ostype
 outform
+ovmf
 partlabel
 partscan
 partuuid
@@ -237,6 +243,8 @@ pathlib
 pavelzw
 pbkdf
 pciutils
+pflash
+pidfile
 pipewire
 pipx
 pkey
@@ -264,6 +272,7 @@ pyproject
 pytest
 pytestmark
 pythonhosted
+qcode
 queryvar
 rbind
 readvar
@@ -288,6 +297,7 @@ sbsigntools
 sbverify
 schemafile
 sdist
+secboot
 secureboot
 selftest
 setattr
@@ -335,9 +345,12 @@ ukify
 undraft
 undrafted
 unsquashfs
+untypeable
 updatevar
 usbutils
 validsig
+vars
+varstore
 vendored
 venv
 veritysetup
@@ -345,6 +358,7 @@ vfat
 viagood
 virt
 virtualenv
+vmbase
 vmsvga
 webdav
 webrsync

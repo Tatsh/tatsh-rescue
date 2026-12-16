@@ -7,8 +7,8 @@ tatsh-rescue
 USB drive that also has an encrypted vault with the recovery material of your machines (LUKS
 headers, partition tables, Secure Boot keys, SSH host keys, Wi-Fi profiles). The same command
 updates the drive, saves each machine into the vault, mounts the vault on a running machine,
-manages the shared Secure Boot keys, and boots the drive in VirtualBox to check that everything
-works.
+manages the shared Secure Boot keys, and boots the drive in QEMU or VirtualBox to check that
+everything works.
 
 The generated rescue system supports systemd only. Its Portage profile, initrd, services, and
 login hooks are built for systemd, and an OpenRC profile is not supported.
@@ -69,6 +69,18 @@ Commands
       :members:
 
    .. automodule:: tatsh_rescue.vm
+      :members:
+
+   .. automodule:: tatsh_rescue.vmbase
+      :members:
+
+   .. automodule:: tatsh_rescue.qemu
+      :members:
+
+   .. automodule:: tatsh_rescue.virtualbox
+      :members:
+
+   .. automodule:: tatsh_rescue.signals
       :members:
 
    .. automodule:: tatsh_rescue.devices

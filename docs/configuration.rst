@@ -28,7 +28,7 @@ Paths
 Generated files go to state directories, never next to the configuration:
 
 * ``~/.local/state/tatsh-rescue/`` for files your user creates (the SSH known hosts file, the
-  VirtualBox serial log, and the test image).
+  serial log and QEMU files of the test machine, and the test image).
 * ``/var/lib/tatsh-rescue/`` for files root creates (``build/`` with the chroot and output, and
   ``keys/`` with the shared keys).
 
@@ -74,8 +74,9 @@ Sections
    Intel (CS)ME System Tools archives with pinned SHA-256 and the files installed from each.
 
 ``[vm]``
-   The VirtualBox test machine: name, memory, processors, OS type, time limits, and the test
-   image.
+   The test machine: backend (``qemu`` or ``virtualbox``), name, memory, processors, window, time
+   limits, the test image, the VirtualBox OS type, and ``[vm.qemu]`` (program, accelerator, OVMF
+   files or firmware descriptors, and the machine directory).
 
 Example
 -------

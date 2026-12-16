@@ -18,7 +18,7 @@ The seeding machine is a Linux system with these programs:
   (``sec-keys/openpgp-keys-gentoo-release``).
 * efitools (``sign-efi-sig-list``, ``efi-updatevar``) for ``secureboot reset``.
 * ``7z`` when Intel ME tools are included.
-* VirtualBox, for the test machine.
+* QEMU with OVMF (edk2), or VirtualBox, for the test machine.
 
 Run every command as your user. Steps that need root run themselves again through ``sudo``.
 
@@ -77,7 +77,7 @@ prompts for a new vault passphrase. Afterwards, commands find the drive by its p
 and the drive argument can be omitted. ``sync`` copies the recovery material of this machine into
 the vault.
 
-Check the result in VirtualBox before relying on it:
+Check the result in a virtual machine before relying on it:
 
 .. code-block:: shell
 

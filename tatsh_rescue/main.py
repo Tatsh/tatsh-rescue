@@ -634,11 +634,16 @@ async def secureboot_find_keys_command(ctx: click.Context, roots: tuple[Path, ..
 
 @main.group('vm')
 def vm_group() -> None:
-    """Test the rescue drive or the test image in a VirtualBox machine."""
+    """Test the rescue drive or the test image in a QEMU or VirtualBox machine."""
 
 
 @vm_group.command('test')
 @_DRIVE_ARGUMENT
+@click.option(
+    '--backend',
+    type=click.Choice(('qemu', 'virtualbox')),
+    help='Virtual machine program (vm.backend).',
+)
 @click.option('--cpus', type=click.IntRange(min=1), help='Processors of the test machine.')
 @click.option(
     '--hidden/--no-hidden',
@@ -649,12 +654,13 @@ def vm_group() -> None:
     '--keep-running', is_flag=True, help='Do not power off the machine after the self-test.'
 )
 @click.option('--memory', type=click.IntRange(min=256), help='Memory of the test machine in MiB.')
-@click.option('--name', help='Name of the VirtualBox machine.')
+@click.option('--name', help='Name of the test machine.')
 @click.pass_context
 @_async_command(progress=True)
 async def vm_test_command(
     ctx: click.Context,
     drive: str | None = None,
+    backend: str | None = None,
     cpus: int | None = None,
     memory: int | None = None,
     name: str | None = None,
@@ -665,12 +671,14 @@ async def vm_test_command(
     """
     Boot DRIVE (or the test image without DRIVE) with Secure Boot and run the self-test.
 
-    The machine trusts the Secure Boot keys of this machine. Runs as the current user. The exit
-    status is 1 when a check fails.
+    The machine runs in QEMU or VirtualBox (vm.backend) and trusts the Secure Boot keys of this
+    machine. Runs as the current user. The exit status is 1 when a check fails.
     """
     if hidden is None and ctx.find_root().params['debug']:
         hidden = False
-    settings = _settings(ctx, 'vm', cpus=cpus, hidden=hidden, memory=memory, name=name)
+    settings = _settings(
+        ctx, 'vm', backend=backend, cpus=cpus, hidden=hidden, memory=memory, name=name
+    )
     found = None if drive is None else await find_drive(settings.drives, drive)
     result = await boot_and_test(settings, found, keep_running=keep_running)
     for check in result.failed:

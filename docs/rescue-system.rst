@@ -75,4 +75,4 @@ Self-test
    tatsh-rescue rescue selftest
 
 The self-test prints ``PASS name`` or ``FAIL name`` for each check and exits with status 1 when a
-check fails. :doc:`testing` runs it in VirtualBox.
+check fails. :doc:`testing` runs it in QEMU or VirtualBox.

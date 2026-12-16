@@ -2,18 +2,27 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Self
+import json
 import shutil
+
+from anyio.streams.buffered import BufferedByteReceiveStream
+import anyio
 
 from tatsh_rescue.errors import CommandFailed
 from tatsh_rescue.vm import DONE_MARKER, READY_MARKER, SELFTEST_COMMAND
 
 if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator
+
+    from anyio.abc import SocketStream
+
     from tatsh_rescue.config import Settings
 
-__all__ = ('FakeBuildSystem', 'FakeFirmware', 'FakeVBox')
+__all__ = ('FakeBuildSystem', 'FakeFirmware', 'FakeQMP', 'FakeVBox')
 
 KERNEL = '6.18.67-gentoo-dist'
 ROOT_HASH = '0123456789abcdef' * 4
@@ -364,3 +373,76 @@ class FakeFirmware:
             case _:
                 pass
         return ''
+
+
+@dataclass
+class FakeQMP:
+    """A QEMU Machine Protocol server on a Unix socket."""
+
+    path: Path
+    close_on_quit: bool = False
+    serve_after_quit: int = 0
+    commands: list[str] = field(default_factory=list)
+    keys: list[list[str]] = field(default_factory=list)
+    stopped: anyio.Event = field(default_factory=anyio.Event)
+
+    @staticmethod
+    async def _reply(stream: SocketStream, message: dict[str, Any]) -> None:
+        await stream.send(json.dumps(message).encode() + b'\n')
+
+    async def _handle(self, stream: SocketStream) -> None:
+        async with stream:
+            reader = BufferedByteReceiveStream(stream)
+            await self._reply(stream, {'QMP': {'version': {}, 'capabilities': []}})
+            while True:
+                try:
+                    request = json.loads(await reader.receive_until(b'\n', 1 << 16))
+                except (anyio.EndOfStream, anyio.IncompleteRead):
+                    return
+                command = request['execute']
+                self.commands.append(command)
+                await self._reply(stream, {'event': 'NOISE', 'data': {}})
+                match command:
+                    case 'quit' if self.close_on_quit:
+                        self.stopped.set()
+                        return
+                    case 'quit':
+                        await self._reply(stream, {'return': {}})
+                        self.stopped.set()
+                        return
+                    case 'send-key':
+                        self.keys.append([k['data'] for k in request['arguments']['keys']])
+                        await self._reply(stream, {'return': {}})
+                    case 'qmp_capabilities' | 'query-status':
+                        await self._reply(stream, {'return': {'status': 'running'}})
+                    case _:
+                        await self._reply(stream, {'error': {'desc': f'no {command}'}})
+
+    @asynccontextmanager
+    async def serving(self) -> AsyncGenerator[Self]:
+        """
+        Serve until ``quit`` or the end of the block.
+
+        Yields
+        ------
+        Self
+            The server.
+        """
+        async with (
+            await anyio.create_unix_listener(self.path) as listener,
+            anyio.create_task_group() as group,
+        ):
+
+            async def serve() -> None:
+                while not self.stopped.is_set() or self.serve_after_quit > 0:
+                    if self.stopped.is_set():
+                        self.serve_after_quit -= 1
+                    await self._handle(await listener.accept())
+                self.path.unlink(missing_ok=True)
+
+            group.start_soon(serve)
+            try:
+                yield self
+            finally:
+                group.cancel_scope.cancel()
+        self.path.unlink(missing_ok=True)

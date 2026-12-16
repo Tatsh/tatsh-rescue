@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal, cast
 import tomllib
 
 from platformdirs import user_config_path, user_state_path
@@ -36,6 +36,7 @@ __all__ = (
     'MEIFile',
     'MEISettings',
     'PortageSettings',
+    'QEMUSettings',
     'Repository',
     'SSHHost',
     'SecureBootSettings',
@@ -627,9 +628,28 @@ class KnownHostsSettings(_Model):
     """Generated file, installed as ``/etc/ssh/ssh_known_hosts``."""
 
 
-class VMSettings(_Model):
-    """The VirtualBox test machine."""
+class QEMUSettings(_Model):
+    """The QEMU test machine."""
 
+    accelerator: Literal['auto', 'kvm', 'tcg'] = 'auto'
+    """Accelerator (``auto`` uses KVM when ``/dev/kvm`` is readable and writable)."""
+    binary: str = 'qemu-system-x86_64'
+    """QEMU program."""
+    firmware_code: Path | None = None
+    """OVMF code with Secure Boot (raw). The default comes from :py:attr:`firmware_descriptors`."""
+    firmware_descriptors: Path = Path('/usr/share/qemu/firmware')
+    """Directory of QEMU firmware descriptors (JSON) searched for OVMF with Secure Boot."""
+    firmware_vars: Path | None = None
+    """Empty OVMF variable store matching :py:attr:`firmware_code` (raw)."""
+    machine_dir: Path = STATE_DIR / 'qemu'
+    """Directory of the variable store, QMP socket, and process ID file of each machine."""
+
+
+class VMSettings(_Model):
+    """The test machine."""
+
+    backend: Literal['qemu', 'virtualbox'] = 'qemu'
+    """Virtual machine program."""
     boot_timeout: int = Field(default=180, gt=0)
     """Seconds to wait until the machine has a shell prompt."""
     cpus: int = Field(default=2, gt=0)
@@ -642,6 +662,8 @@ class VMSettings(_Model):
     """Machine name."""
     os_type: str = 'Gentoo_64'
     """VirtualBox guest OS type."""
+    qemu: QEMUSettings = Field(default_factory=QEMUSettings)
+    """QEMU settings."""
     serial_log: Path = STATE_DIR / 'vm-serial.log'
     """File that receives the machine's first serial port."""
     test_image: Path = STATE_DIR / 'test-image.img'
