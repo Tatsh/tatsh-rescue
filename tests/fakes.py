@@ -177,6 +177,7 @@ class FakeVBox:
     results: str = f'PASS a\nPASS b\n{DONE_MARKER} 0\n'
     state: str = 'poweroff'
     stuck_nvram: bool = False
+    unregistered: frozenset[str] = frozenset()
     vms: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def __call__(self, *args: str, **kwargs: object) -> str:
@@ -197,6 +198,10 @@ class FakeVBox:
                     'VMState': self.state,
                 }
             case ('modifynvram', _, 'listvars') if self.nvram is None:
+                raise CommandFailed(failed, 1)
+            case ('modifynvram', _, 'listvars') if self.nvram is not None:
+                return ''.join(f'{name}  {GLOBAL_GUID}\n' for name in sorted(self.nvram))
+            case ('closemedium', 'disk', path) if path in self.unregistered:
                 raise CommandFailed(failed, 1)
             case ('modifynvram', _, 'inituefivarstore'):
                 self.nvram = {}

@@ -13,6 +13,7 @@ from tatsh_rescue.vm import (
     attach_disk,
     boot_and_test,
     by_id_link,
+    check_drive,
     configure_nvram,
     ensure_vm,
     grant_drive_access,
@@ -137,10 +138,31 @@ async def test_grant_drive_access(
     mocker.patch('tatsh_rescue.vm.os.access', return_value=accessible)
     mocker.patch('tatsh_rescue.system.os.geteuid', return_value=1000)
     run = mocker.patch('tatsh_rescue.vm.run')
-    await grant_drive_access(settings, replace(drive, mounted=(Path('/dev/sdb2'),)))
+    await grant_drive_access(settings, drive)
     commands = [c.args for c in run.call_args_list]
-    assert commands[0] == ('udisksctl', 'unmount', '--block-device', '/dev/sdb2')
+    assert not any(c[0] == 'udisksctl' for c in commands)
     assert any(c[:2] == ('sudo', 'setfacl') for c in commands) is not accessible
+
+
+@pytest.mark.parametrize(
+    ('problem', 'message'),
+    [
+        ('layout', 'does not have the rescue-esp, rescue-root'),
+        ('mounted', r'has mounted devices \(/dev/sdb2\)'),
+        ('busy', 'has an open vault'),
+    ],
+)
+def test_check_drive(settings: Settings, drive: Drive, problem: str, message: str) -> None:
+    check_drive(settings, drive)
+    match problem:
+        case 'layout':
+            broken = replace(drive, partitions={})
+        case 'mounted':
+            broken = replace(drive, mounted=(Path('/dev/sdb2'),))
+        case _:
+            broken = replace(drive, busy=(Path('/dev/mapper/x'),))
+    with pytest.raises(VMError, match=message):
+        check_drive(settings, broken)
 
 
 async def test_attach_disk(vbox: FakeVBox, settings: Settings) -> None:
@@ -151,22 +173,32 @@ async def test_attach_disk(vbox: FakeVBox, settings: Settings) -> None:
     assert attach[:2] == ('storageattach', 'rescue-test')
     vmdk = Path(attach[-1])
     assert 'RW 2 FLAT' in await anyio.Path(vmdk).read_text(encoding='utf-8')
+    assert (await anyio.Path(vmdk).stat()).st_mode & 0o777 == 0o600
     vbox.vms['rescue-test']['SATA-0-0'] = str(vmdk)
     vbox.calls.clear()
+    await attach_disk(settings, vbox.vm_dir, settings.vm.test_image, device=False)
+    assert not any(c[0] in {'closemedium', 'storageattach'} for c in vbox.calls)
     await attach_disk(settings, vbox.vm_dir, Path('/dev/disk/by-id/usb-x'), device=True)
     assert ('closemedium', 'disk', str(vmdk)) in vbox.calls
     vbox.vms['rescue-test']['SATA-0-0'] = '/elsewhere/disk.vmdk'
     vbox.calls.clear()
+    vbox.unregistered = frozenset({str(vmdk)})
     await attach_disk(settings, vbox.vm_dir, settings.vm.test_image, device=False)
-    assert not any(c[0] == 'closemedium' for c in vbox.calls)
+    assert ('closemedium', 'disk', '/elsewhere/disk.vmdk') not in vbox.calls
+    assert ('closemedium', 'disk', str(vmdk)) in vbox.calls
+    assert vbox.calls[-1][:2] == ('storageattach', 'rescue-test')
 
 
-async def test_power_off(vbox: FakeVBox, settings: Settings) -> None:
+@pytest.mark.parametrize('state', ['running', 'paused', 'stuck'])
+async def test_power_off(vbox: FakeVBox, settings: Settings, state: str) -> None:
     await power_off(settings)
     assert not any(c[0] == 'controlvm' for c in vbox.calls)
-    vbox.vms['rescue-test'] = {'VMState': 'running'}
+    vbox.vms['rescue-test'] = {'VMState': state}
     await power_off(settings)
     assert vbox.vms['rescue-test']['VMState'] == 'poweroff'
+    vbox.calls.clear()
+    await power_off(settings)
+    assert not any(c[0] == 'controlvm' for c in vbox.calls)
 
 
 @pytest.mark.parametrize(
@@ -202,7 +234,13 @@ async def test_run_selftest_unfinished(vbox: FakeVBox, settings: Settings) -> No
 
 
 @pytest.mark.usefixtures('not_root')
-async def test_boot_and_test_image(vbox: FakeVBox, settings: Settings) -> None:
+async def test_boot_and_test_image(
+    mocker: MockerFixture,
+    vbox: FakeVBox,
+    settings: Settings,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level('INFO')
     _write_efivars(settings)
     with pytest.raises(VMError, match='No test image'):
         await boot_and_test(settings, None)
@@ -210,6 +248,21 @@ async def test_boot_and_test_image(vbox: FakeVBox, settings: Settings) -> None:
     assert (await boot_and_test(settings, None)).ok
     assert sum(1 for c in vbox.calls if c[0] == 'createvm') == 1
     assert any(c[0] == 'storageattach' for c in vbox.calls)
+    assert 'NVRAM variable PK' in caplog.text
+    assert (await boot_and_test(settings, None)).ok
+    assert sum(1 for c in vbox.calls if c[0] == 'createvm') == 1
+    mocker.patch('tatsh_rescue.vm.os.access', return_value=False)
+    with pytest.raises(VMError, match='is not readable and writable by this user'):
+        await boot_and_test(settings, None)
+
+
+@pytest.mark.usefixtures('not_root')
+async def test_boot_and_test_refuses_mounted_drive(
+    vbox: FakeVBox, settings: Settings, drive: Drive
+) -> None:
+    with pytest.raises(VMError, match='has mounted devices'):
+        await boot_and_test(settings, replace(drive, mounted=(Path('/dev/sdb2'),)))
+    assert not vbox.calls
 
 
 @pytest.mark.usefixtures('not_root')

@@ -84,6 +84,7 @@ efikeys
 efitools
 efivarfs
 efivars
+ehci
 elif
 emaint
 endswith
@@ -219,6 +220,7 @@ nullglob
 numpy
 numpydoc
 nvme
+ohci
 oneline
 oneshot
 openpgp
@@ -352,6 +354,7 @@ wiswa
 wiswa's
 xattrs
 xfsprogs
+xhci
 yapf
 yarnrc
 zizmor

@@ -49,9 +49,12 @@ Procedure
 
 #. The machine (``vm.name``) is created when missing, and its first serial port writes to
    ``vm.serial_log``.
-#. The disk is a VMDK descriptor that points at the drive (by its ``/dev/disk/by-id`` link) or at
-   the test image. A drive is unmounted first, and your user gets read and write access to it
-   until it is unplugged.
+#. A drive must have the rescue layout, and nothing on it may be mounted or open. The test image
+   must allow your user to read and write it.
+#. The disk is a VMDK descriptor (mode 0600) that points at the drive (by its
+   ``/dev/disk/by-id`` link) or at the test image. It is rewritten only when its target changes.
+   Your user gets read and write access to a drive until it is unplugged. The machine has USB and
+   boot devices other than the disk turned off.
 #. The machine boots headless (with a window when ``vm.hidden`` is off, or with ``--no-hidden`` or
    ``--debug``). The command types ``n`` (declining the vault prompt of the login hook) and a probe
    on the console until the probe appears on the serial port, then types the self-test command

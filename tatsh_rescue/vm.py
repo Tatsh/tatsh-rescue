@@ -12,7 +12,8 @@ import uuid
 
 import anyio
 
-from .errors import RescueError
+from .devices import has_rescue_layout
+from .errors import CommandFailed, RescueError
 from .progress import step
 from .system import as_root, output, run, time_limit
 
@@ -34,6 +35,7 @@ __all__ = (
     'attach_disk',
     'boot_and_test',
     'by_id_link',
+    'check_drive',
     'configure_nvram',
     'ensure_vm',
     'grant_drive_access',
@@ -79,6 +81,7 @@ Seconds after which a ``VBoxManage`` call is stopped (a stuck ``VBoxSVC`` blocks
 """
 _RESULT = re.compile(r'^(?P<status>PASS|FAIL) (?P<name>\S+)\s*$')
 _DONE = re.compile(rf'^{DONE_MARKER} (?P<status>\d+)\s*$')
+_OFF_STATES = frozenset({'aborted', 'poweroff', 'saved'})
 _POLL_SECONDS = 5
 _SECTOR = 512
 BY_ID_DIR = Path('/dev/disk/by-id')
@@ -168,6 +171,11 @@ def vmdk_descriptor(target: Path, size: int, *, device: bool) -> str:
         f'RW {size // _SECTOR} FLAT "{target}" 0\n\n'
         '# The Disk Data Base\n#DDB\n\nddb.virtualHWVersion = "4"\nddb.adapterType="ide"\n'
     )
+
+
+def _extent(descriptor: str) -> list[str]:
+    # VirtualBox adds UUID and geometry lines on attach. Only the type and the extent matter.
+    return [line for line in descriptor.splitlines() if line.startswith(('createType=', 'RW '))]
 
 
 async def _vbox(*args: str, quiet: bool = False) -> str:
@@ -272,7 +280,7 @@ async def ensure_vm(settings: Settings) -> Path:
         )
         log.info('Created VirtualBox machine `%s`.', name)
         info = await vm_info(name) or {}
-    if info.get('VMState') not in {'aborted', 'poweroff', 'saved'}:
+    if info.get('VMState') not in _OFF_STATES:
         msg = f'VirtualBox machine `{name}` is running. Power it off first.'
         raise VMError(msg)
     await anyio.Path(settings.vm.serial_log.parent).mkdir(parents=True, exist_ok=True)
@@ -293,10 +301,22 @@ async def ensure_vm(settings: Settings) -> Path:
         'nat',
         '--audio-enabled',
         'off',
+        '--usb-ohci',
+        'off',
+        '--usb-ehci',
+        'off',
+        '--usb-xhci',
+        'off',
         '--rtc-use-utc',
         'on',
         '--boot1',
         'disk',
+        '--boot2',
+        'none',
+        '--boot3',
+        'none',
+        '--boot4',
+        'none',
         '--uart1',
         '0x3F8',
         '4',
@@ -390,9 +410,38 @@ async def by_id_link(drive: Drive, directory: Path = BY_ID_DIR) -> Path:
     raise VMError(msg)
 
 
+def check_drive(settings: Settings, drive: Drive) -> None:
+    """
+    Check that a drive can be booted in the test machine.
+
+    Parameters
+    ----------
+    settings : Settings
+        Settings with the partition names.
+    drive : Drive
+        The drive.
+
+    Raises
+    ------
+    VMError
+        If the drive does not have the rescue layout, or something on it is mounted or open.
+    """
+    if not has_rescue_layout(drive, settings.drives):
+        missing = ', '.join(sorted(set(settings.drives.labels) - set(drive.partitions)))
+        msg = f'{drive.device} does not have the {missing} partitions. Write the drive first.'
+        raise VMError(msg)
+    if drive.mounted:
+        msg = f'{drive.device} has mounted devices ({", ".join(map(str, drive.mounted))}). '
+        msg += 'Unmount them first.'
+        raise VMError(msg)
+    if drive.busy:
+        msg = f'{drive.device} has an open vault or other mapping on it. Close it first.'
+        raise VMError(msg)
+
+
 async def grant_drive_access(settings: Settings, drive: Drive) -> None:
     """
-    Unmount the drive's automounted partitions and let this user read and write the drive.
+    Let this user read and write the drive until it is unplugged.
 
     Parameters
     ----------
@@ -401,9 +450,9 @@ async def grant_drive_access(settings: Settings, drive: Drive) -> None:
     drive : Drive
         The drive.
     """
-    for part in drive.mounted:
-        await run('udisksctl', 'unmount', '--block-device', str(part))
-    if not os.access(drive.device, os.R_OK | os.W_OK):
+    if os.access(drive.device, os.R_OK | os.W_OK):
+        log.info('This user already has read and write access to `%s`.', drive.device)
+    else:
         user = os.environ.get('USER') or str(os.getuid())
         await run(
             *as_root(settings, 'setfacl', '-m', f'u:{user}:rw', str(drive.device)), interactive=True
@@ -439,8 +488,15 @@ async def attach_disk(settings: Settings, vm_dir: Path, target: Path, *, device:
     else:
         size = (await anyio.Path(target).stat()).st_size
     vmdk = vm_dir / f'{uuid.uuid5(uuid.NAMESPACE_URL, str(target))}.vmdk'
+    descriptor = vmdk_descriptor(target, size, device=device)
     info = await vm_info(name) or {}
-    if (current := info.get(f'{CONTROLLER}-0-0', 'none')) != 'none':
+    current = info.get(f'{CONTROLLER}-0-0', 'none')
+    vmdk_file = anyio.Path(vmdk)
+    existing = await vmdk_file.read_text(encoding='utf-8') if await vmdk_file.exists() else ''
+    if current == str(vmdk) and _extent(existing) == _extent(descriptor):
+        log.info('The disk `%s` is already attached.', vmdk)
+        return
+    if current != 'none':
         await _vbox(
             'storageattach',
             name,
@@ -455,9 +511,13 @@ async def attach_disk(settings: Settings, vm_dir: Path, target: Path, *, device:
         )
         if Path(current).parent == vm_dir:
             await _vbox('closemedium', 'disk', current)
-    await anyio.Path(vmdk).write_text(
-        vmdk_descriptor(target, size, device=device), encoding='utf-8'
-    )
+    if existing and current != str(vmdk):
+        try:
+            await _vbox('closemedium', 'disk', str(vmdk), quiet=True)
+        except CommandFailed:
+            log.debug('`%s` was not registered.', vmdk)
+    await vmdk_file.write_text(descriptor, encoding='utf-8')
+    await vmdk_file.chmod(0o600)
     await _vbox(
         'storageattach',
         name,
@@ -477,7 +537,7 @@ async def attach_disk(settings: Settings, vm_dir: Path, target: Path, *, device:
 
 async def power_off(settings: Settings) -> None:
     """
-    Power off the test machine if it is running.
+    Power off the test machine unless it is off, aborted, or saved (running, paused, or stuck).
 
     Parameters
     ----------
@@ -489,7 +549,9 @@ async def power_off(settings: Settings) -> None:
     CommandTimedOut
         If a ``VBoxManage`` call does not finish within :py:data:`VBOXMANAGE_TIMEOUT` seconds.
     """  # ruff: ignore[docstring-extraneous-exception]
-    if (info := await vm_info(settings.vm.name)) is not None and info.get('VMState') == 'running':
+    if (info := await vm_info(settings.vm.name)) is not None and info.get(
+        'VMState'
+    ) not in _OFF_STATES:
         await _vbox('controlvm', settings.vm.name, 'poweroff', quiet=True)
 
 
@@ -596,19 +658,28 @@ async def boot_and_test(
     if os.geteuid() == 0:
         msg = 'Run this as the user who created the VirtualBox machine, not as root.'
         raise VMError(msg)
+    image = settings.vm.test_image
+    if drive is None:
+        if not await anyio.Path(image).is_file():
+            msg = f'No test image at {image}. Run `tatsh-rescue write --image`.'
+            raise VMError(msg)
+        if not os.access(image, os.R_OK | os.W_OK):
+            msg = f'{image} is not readable and writable by this user. Run `tatsh-rescue write '
+            msg += '--image` again.'
+            raise VMError(msg)
+    else:
+        check_drive(settings, drive)
     with step('Prepare the test machine'):
+        lists = await secure_boot_lists(settings)
         vm_dir = await ensure_vm(settings)
-        await configure_nvram(settings, await secure_boot_lists(settings))
+        await configure_nvram(settings, lists)
         if drive is None:
-            if not await anyio.Path(settings.vm.test_image).is_file():
-                msg = (
-                    f'No test image at {settings.vm.test_image}. Run `tatsh-rescue write --image`.'
-                )
-                raise VMError(msg)
-            await attach_disk(settings, vm_dir, settings.vm.test_image, device=False)
+            await attach_disk(settings, vm_dir, image, device=False)
         else:
             await grant_drive_access(settings, drive)
             await attach_disk(settings, vm_dir, await by_id_link(drive), device=True)
+        for line in (await _vbox('modifynvram', settings.vm.name, 'listvars')).splitlines():
+            log.info('NVRAM variable %s.', line.strip())
     return await run_selftest(settings, keep_running=keep_running)
 
 
