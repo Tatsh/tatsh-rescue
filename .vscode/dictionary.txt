@@ -343,6 +343,7 @@ venv
 veritysetup
 vfat
 viagood
+virt
 virtualenv
 vmsvga
 webdav

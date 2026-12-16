@@ -42,6 +42,7 @@ local utils = import 'utils.libjsonnet';
           platformdirs: utils.latestPypiPackageVersionCaret('platformdirs'),
           pydantic: utils.latestPypiPackageVersionCaret('pydantic'),
           rich: utils.latestPypiPackageVersionCaret('rich'),
+          'virt-firmware': utils.latestPypiPackageVersionCaret('virt-firmware'),
         },
         group+: {
           tests+: {

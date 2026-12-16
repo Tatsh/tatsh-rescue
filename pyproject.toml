@@ -42,10 +42,11 @@ dependencies = [
   'keyring>=25.7.0',
   'niquests-cache>=0.2.4',
   'niquests>=3.21.3',
-  'platformdirs>=4.14.9',
+  'platformdirs>=4.14.10',
   'pydantic>=2.14.4',
   'rich>=15.0.0',
-  'typing-extensions>=4.16.0'
+  'typing-extensions>=4.16.0',
+  'virt-firmware>=26.10'
 ]
 description = 'Build, write, maintain, and test a signed Gentoo and systemd rescue drive with an encrypted key vault.'
 keywords = ['dm-verity', 'gentoo', 'luks', 'rescue', 'secure boot', 'systemd', 'virtualbox']
