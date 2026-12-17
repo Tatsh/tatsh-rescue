@@ -96,7 +96,7 @@ async def create_key(settings: Settings,
         raise SSHKeyError(msg)
     check_tools(('ssh-keygen',))
     if settings.ssh_key.name not in settings.image.ssh_keys:
-        log.warning('%s is not in image.ssh_keys. The rescue system does not load it.',
+        log.warning('%s is not in image.ssh-keys. The rescue system does not load it.',
                     settings.ssh_key.name)
     with private_umask():
         return await _create_key(settings, key_path(settings, shared), apply=apply)

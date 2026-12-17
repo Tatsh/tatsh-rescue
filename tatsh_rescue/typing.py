@@ -7,9 +7,24 @@ from typing import Annotated, Literal, NotRequired, TypeAlias, TypedDict
 
 from pydantic import AfterValidator
 
-__all__ = ('AppendPhase', 'ExpandedPath', 'FailurePhase', 'LsblkDevice', 'LsblkOutput',
-           'ResetPhase', 'SettingsSection')
+__all__ = ('AbsolutePattern', 'AppendPhase', 'ExpandedPath', 'FailurePhase', 'LsblkDevice',
+           'LsblkOutput', 'ResetPhase', 'SettingsSection')
 
+
+def _absolute_pattern(pattern: Path) -> Path:
+    if not (expanded := pattern.expanduser()).is_absolute():
+        msg = f'`{pattern}` is not an absolute path or glob pattern.'
+        raise ValueError(msg)
+    return expanded
+
+
+AbsolutePattern: TypeAlias = Annotated[Path, AfterValidator(_absolute_pattern)]
+"""
+Absolute glob pattern, with a leading ``~`` expanded to the home directory of the user who loads
+the settings.
+
+:meta hide-value:
+"""
 ExpandedPath: TypeAlias = Annotated[Path, AfterValidator(Path.expanduser)]
 """
 Path with a leading ``~`` expanded to the home directory of the user who loads the settings.

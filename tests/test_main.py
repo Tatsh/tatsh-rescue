@@ -140,7 +140,7 @@ def test_settings_json(runner: CliRunner, settings: Settings, tmp_path: Path) ->
     path.write_text(settings.model_dump_json(), encoding='utf-8')
     result = runner.invoke(main, ['--settings-json', str(path), 'config'])
     assert result.exit_code == 0
-    assert json.loads(result.output)['drives']['vault_mount'] == str(tmp_path / 'mnt')
+    assert json.loads(result.output)['drives']['vault-mount'] == str(tmp_path / 'mnt')
 
 
 def test_settings_json_invalid(runner: CliRunner, tmp_path: Path) -> None:

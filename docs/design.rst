@@ -41,11 +41,11 @@ Trust
 -----
 
 * The stage3 list and archive are verified against the Gentoo release key fingerprint
-  (``build.release_key_fingerprint``) in a temporary GnuPG home.
+  (``build.release-key-fingerprint``) in a temporary GnuPG home.
 * The root file system is a SquashFS image protected by dm-verity. The root hash is on the
   kernel command line inside the signed unified kernel image, and the partition UUIDs are derived
   from it.
 * systemd-boot, the unified kernel image, and memtest86+ are signed with the recovery key only.
 * Before hashing, the image is checked for paths that must not be present
-  (``image.root_forbidden``) and for dangling symbolic links.
+  (``image.root-forbidden``) and for dangling symbolic links.
 * The Microsoft KEK certificates and the Intel ME archives must match pinned SHA-256 values.

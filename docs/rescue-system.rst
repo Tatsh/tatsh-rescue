@@ -12,7 +12,27 @@ memtest86+. Secure Boot works on every machine whose db has the recovery certifi
 differs from a normal boot and the TPM does not unseal volumes. Unlock volumes with their
 passphrases.
 
-With ``image.autologin`` set, ``image.autologin_user`` is logged in on ``image.autologin_tty``.
+With ``image.autologin`` set, ``image.autologin-user`` is logged in on ``image.autologin-tty``.
+
+Files in /root
+--------------
+
+``image.add-dir`` and ``image.add-file`` are lists of glob patterns (a leading ``~`` is expanded)
+for directories and files to copy into ``/root``:
+
+.. code-block:: toml
+
+   [image]
+   add-dir = ["~/notes", "~/scripts/rescue-*"]
+   add-file = ["~/todo.txt", "~/.config/tatsh-rescue/*.txt"]
+
+Each match becomes ``/root/<name>``. Directories are copied in full, with symbolic links retained
+as links. The build stops when a pattern does not match anything, when a match is the wrong kind,
+or when two matches have the same name. A name with a backslash or a newline is refused. The image
+has the copies in ``/usr/share/tatsh-rescue/root``, and systemd-tmpfiles copies them into ``/root``
+at each boot. Changes to the copies in ``/root`` last until the next shutdown.
+
+The root image on the drive is not encrypted. Put secrets in the vault, not in ``/root``.
 
 Loading the vault at login
 --------------------------
@@ -25,7 +45,7 @@ interrupted prompt does not return at the next login. Accepting prompts for the 
 then:
 
 * Wi-Fi profiles with a stored password go to NetworkManager in memory.
-* The SSH keys listed in ``image.ssh_keys`` are copied from ``image.vault_ssh_dir`` in the vault to
+* The SSH keys listed in ``image.ssh-keys`` are copied from ``image.vault-ssh-dir`` in the vault to
   ``/root/.ssh`` and added to an ``ssh-agent`` in the login shell.
 * A ``known_hosts`` file is built from the SSH host keys of every machine in the vault.
 
@@ -40,7 +60,7 @@ The same steps are available as commands:
    tatsh-rescue rescue vault open
    tatsh-rescue rescue vault close
 
-``rescue vault open`` mounts the vault read-write at ``image.vault_mount`` (``/vault``) and
+``rescue vault open`` mounts the vault read-write at ``image.vault-mount`` (``/vault``) and
 creates ``logs/`` in it for notes and logs that need to persist.
 
 Shell
@@ -61,7 +81,7 @@ read:
 DNS
 ---
 
-The rescue system uses systemd-resolved. With ``image.dig_fallback`` set, ``dig`` translates the
+The rescue system uses systemd-resolved. With ``image.dig-fallback`` set, ``dig`` translates the
 common arguments (``+short``, ``-t``, ``-x``, ``+search``) to ``resolvectl query`` and explains
 the arguments it cannot translate (``@server``, ``+trace``, zone transfers) with exit status 2.
 Every name is queried. A name that fails to resolve gives exit status 9. With

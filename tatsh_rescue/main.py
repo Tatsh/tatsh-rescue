@@ -390,7 +390,7 @@ async def write_command(ctx: click.Context,
               help='Copy into the vault. Otherwise only list what would be copied.')
 @click.option(
     '--host-files-dir',
-    help='Directory saved under <host>/stuff (sync-vault.host_files_vault_dir) in the vault.',
+    help='Directory saved under <host>/stuff (sync-vault.host-files-vault-dir) in the vault.',
     type=click.Path(file_okay=False, path_type=Path))
 @click.option('--shared-dir',
               help='Directory merged into the vault root (shared keys).',
@@ -589,7 +589,7 @@ async def vault_store_passphrase_command(ctx: click.Context) -> None:
     Store the vault passphrase in the keyring.
 
     The passphrase is prompted for twice and is not echoed. ``vault mount`` uses it with
-    ``--keyring`` or when ``drives.passphrase_from_keyring`` is set.
+    ``--keyring`` or when ``drives.passphrase-from-keyring`` is set.
     """
     settings = _settings(ctx)
     passphrase = click.prompt('Vault passphrase', confirmation_prompt=True, hide_input=True)
@@ -663,8 +663,8 @@ async def secureboot_reset_command(ctx: click.Context,
 @click.argument('pk_key', type=click.Path(dir_okay=False, path_type=Path))
 @click.option('--apply', is_flag=True, help='Write the signed update to the key exchange key.')
 @click.option('--certificate',
-              help='Name of the certificate in secure_boot.extra_kek (default is '
-              'secure_boot.append_kek).')
+              help='Name of the certificate in secure-boot.extra-kek (default is '
+              'secure-boot.append-kek).')
 @click.pass_context
 @_async_command(progress=True)
 async def secureboot_append_kek_command(ctx: click.Context,

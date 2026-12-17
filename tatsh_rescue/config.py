@@ -6,23 +6,23 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
 import tomllib
 
-from platformdirs import user_config_path, user_state_path
+from platformdirs import user_config_path, user_data_path, user_state_path
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .errors import RescueError
-from .typing import ExpandedPath  # ruff: ignore[typing-only-first-party-import]
+from .typing import AbsolutePattern, ExpandedPath  # ruff: ignore[typing-only-first-party-import]
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
     from .typing import SettingsSection
 
-__all__ = ('APP_NAME', 'CONFIG_DIR', 'CONFIG_PATH', 'STATE_DIR', 'SYSTEM_STATE_DIR', 'BashSettings',
-           'BuildSettings', 'BundleSettings', 'ConfigError', 'DracutSettings', 'DriveSettings',
-           'ImageSettings', 'KEKCertificate', 'KeyNames', 'KnownHostsSettings', 'MEIArchive',
-           'MEIFile', 'MEISettings', 'PortageSettings', 'QEMUSettings', 'Repository', 'SSHHost',
-           'SSHKeySettings', 'SecureBootSettings', 'Settings', 'SyncSettings', 'VMSettings',
-           'load_settings')
+__all__ = ('APP_NAME', 'CONFIG_DIR', 'CONFIG_PATH', 'DATA_DIR', 'STATE_DIR', 'SYSTEM_STATE_DIR',
+           'BashSettings', 'BuildSettings', 'BundleSettings', 'ConfigError', 'DracutSettings',
+           'DriveSettings', 'ImageSettings', 'KEKCertificate', 'KeyNames', 'KnownHostsSettings',
+           'MEIArchive', 'MEIFile', 'MEISettings', 'PortageSettings', 'QEMUSettings', 'Repository',
+           'SSHHost', 'SSHKeySettings', 'SecureBootSettings', 'Settings', 'SyncSettings',
+           'VMSettings', 'load_settings')
 
 APP_NAME = 'tatsh-rescue'
 """Application name used for directories.
@@ -36,6 +36,11 @@ CONFIG_DIR = user_config_path(APP_NAME, appauthor=False)
 """
 CONFIG_PATH = CONFIG_DIR / 'config.toml'
 """Default configuration file.
+
+:meta hide-value:
+"""
+DATA_DIR = user_data_path(APP_NAME, appauthor=False)
+"""User data directory (default location of the Intel ME tools archives).
 
 :meta hide-value:
 """
@@ -55,8 +60,17 @@ class ConfigError(RescueError):
     """Raised when the configuration file cannot be read or has invalid settings."""
 
 
+def _hyphenate(name: str) -> str:
+    return name.replace('_', '-')
+
+
 class _Model(BaseModel):
-    model_config = ConfigDict(extra='forbid', frozen=True)
+    model_config = ConfigDict(alias_generator=_hyphenate,
+                              extra='forbid',
+                              frozen=True,
+                              serialize_by_alias=True,
+                              validate_by_alias=True,
+                              validate_by_name=True)
 
 
 class MEIFile(_Model):
@@ -78,7 +92,7 @@ class MEIArchive(_Model):
     files: tuple[MEIFile, ...]
     """Files to install."""
     name: str
-    """File name of the archive in :py:attr:`MEISettings.directory`."""
+    """File name of the archive, searched for anywhere under :py:attr:`MEISettings.directory`."""
     sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
     """Pinned SHA-256 of the archive."""
     target: str
@@ -89,9 +103,17 @@ class MEISettings(_Model):
     """Intel (CS)ME tools included in the rescue system."""
 
     archives: tuple[MEIArchive, ...] = ()
-    """Archives to install. Each must match its pinned SHA-256."""
-    directory: Path | None = None
-    """Directory with the archives. No tools are installed when unset."""
+    """
+    Archives to install.
+
+    Each must match its pinned SHA-256. No tools are installed when empty.
+    """
+    directory: ExpandedPath = DATA_DIR
+    """
+    Directory searched recursively for the archives.
+
+    The first copy of an archive (in path order) that matches its pinned SHA-256 is used.
+    """
     readme: str = (
         'Intel (CS)ME firmware tools. Each directory is named after the tools release; check\n'
         'the firmware version against the target machine before flashing.\n')
@@ -246,6 +268,20 @@ class BashSettings(_Model):
 class ImageSettings(_Model):
     """Contents and behaviour of the rescue system."""
 
+    add_dir: tuple[AbsolutePattern, ...] = ()
+    """
+    Absolute glob patterns of directories copied in full into ``/root`` of the rescue system.
+
+    Each pattern must match at least one directory, and each match becomes ``/root/<name>``. The
+    root image is not encrypted. Put secrets in the vault instead.
+    """
+    add_file: tuple[AbsolutePattern, ...] = ()
+    """
+    Absolute glob patterns of files copied into ``/root`` of the rescue system.
+
+    Each pattern must match at least one file, and each match becomes ``/root/<name>``. The root
+    image is not encrypted. Put secrets in the vault instead.
+    """
     autologin: bool = True
     """Log in on the first console without a password."""
     autologin_tty: str = 'tty1'
@@ -475,7 +511,7 @@ class SyncSettings(_Model):
         })
     """Files under :py:attr:`etc_dir` saved when present, to their path under ``<host>/etc``."""
     host_files_dir: Path | None = None
-    """Directory saved under ``<host>/<host_files_vault_dir>`` in the vault."""
+    """Directory saved under ``<host>/<host-files-vault-dir>`` in the vault."""
     host_files_vault_dir: str = 'stuff'
     """Directory under ``<host>`` in the vault for :py:attr:`host_files_dir`."""
     networkmanager_dir: Path = Path('/etc/NetworkManager/system-connections')
@@ -579,11 +615,6 @@ class VMSettings(_Model):
 class Settings(_Model):
     """Every setting, grouped by topic."""
 
-    model_config = ConfigDict(extra='forbid',
-                              frozen=True,
-                              serialize_by_alias=True,
-                              validate_by_alias=True,
-                              validate_by_name=True)
     build: BuildSettings = Field(default_factory=BuildSettings)
     """Build location and sources."""
     bundle: BundleSettings = Field(default_factory=BundleSettings)
@@ -608,7 +639,7 @@ class Settings(_Model):
     """SSH key of the rescue drive."""
     sudo: tuple[str, ...] = ('sudo',)
     """Command prefix for steps that need root when not running as root."""
-    sync_vault: SyncSettings = Field(alias='sync-vault', default_factory=SyncSettings)
+    sync_vault: SyncSettings = Field(default_factory=SyncSettings)
     """What a vault receives from each machine (``[sync-vault]`` in the configuration file)."""
     vm: VMSettings = Field(default_factory=VMSettings)
     """Test machine."""

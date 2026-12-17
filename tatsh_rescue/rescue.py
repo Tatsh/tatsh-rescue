@@ -13,6 +13,7 @@ import anyio
 from .devices import block_devices
 from .errors import CommandFailed, RescueError
 from .kwallet import parse_profile
+from .render import ROOT_ADDITIONS_DIR, ROOT_HOME
 from .system import output, run, succeeds, time_limit
 
 if TYPE_CHECKING:
@@ -402,4 +403,9 @@ async def selftest(settings: Settings) -> list[CheckResult]:
                         ])))
     for command in image.selftest_commands:
         await check(f'command-{command}', 'sh', '-c', f'command -v {shlex.quote(command)}')
+    if await (staged := anyio.Path(ROOT_ADDITIONS_DIR)).is_dir():
+        results.extend([
+            CheckResult(name=f'added-{name}', passed=await anyio.Path(ROOT_HOME / name).exists())
+            for name in sorted([p.name async for p in staged.iterdir()])
+        ])
     return results

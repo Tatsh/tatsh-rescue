@@ -98,7 +98,7 @@ async def test_stage(mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch, set
     assert (tool / 'tatsh-rescue').stat().st_mode & 0o777 == 0o700
     assert sorted(p.name for p in tool.iterdir()) == ['settings.json', 'tatsh-rescue']
     assert json.loads(
-        (tool / 'settings.json').read_text())['sync-vault']['wifi_patterns'] == ['HOME', 'oth*']
+        (tool / 'settings.json').read_text())['sync-vault']['wifi-patterns'] == ['HOME', 'oth*']
     assert (stage_dir / 'README.md').read_text().startswith('# Recovery vault')
     commands = [c.args for c in run.call_args_list]
     assert any(c[:2] == ('cryptsetup', 'luksHeaderBackup') for c in commands)

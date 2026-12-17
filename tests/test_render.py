@@ -21,6 +21,7 @@ from tatsh_rescue.render import (
     memtest_entry,
     package_file,
     repos_conf,
+    root_additions_tmpfiles,
     ssh_config,
     ssh_keygen_unit,
     sysctl_conf,
@@ -112,6 +113,14 @@ def test_ssh_keygen_unit() -> None:
     assert unit is not None
     assert 'Before=getty@tty2.service getty.target sshd.service\n' in unit
     assert ssh_keygen_unit(ImageSettings(generate_ssh_host_keys=False)) is None
+
+
+def test_root_additions_tmpfiles() -> None:
+    assert root_additions_tmpfiles([]) is None
+    assert root_additions_tmpfiles([
+        'say "hi" 5%', 'b\\c'
+    ]) == ('C "/root/say \\"hi\\" 5%%" - - - - /usr/share/tatsh-rescue/root/say "hi" 5%%\n'
+           'C "/root/b\\\\c" - - - - /usr/share/tatsh-rescue/root/b\\c\n')
 
 
 def test_static_files() -> None:

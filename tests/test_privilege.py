@@ -39,4 +39,4 @@ async def test_run_as_root(mocker: MockerFixture, settings: Settings, uid: int,
     assert command[-3:] == ['--debug', 'write', 'S']
     assert seen['mode'] == 0o600
     assert isinstance(seen['settings'], dict)
-    assert seen['settings']['drives']['vault_mount'] == str(settings.drives.vault_mount)
+    assert seen['settings']['drives']['vault-mount'] == str(settings.drives.vault_mount)

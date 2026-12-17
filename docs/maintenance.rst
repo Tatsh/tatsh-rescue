@@ -34,9 +34,9 @@ Saving a machine into the vault
 
 ``sync-vault`` copies LUKS headers, partition tables, Secure Boot variables, the etckeeper history,
 SSH host keys, selected ``/etc`` files, Wi-Fi profiles, the shared keys, and this program as a
-single file with its settings. ``sync-vault.host_files_dir`` goes to ``<host>/stuff/``
-(``sync-vault.host_files_vault_dir``) with its file modes. Files in ``/etc`` are saved under
-``<host>/etc/`` with the names in ``sync-vault.etc_files`` (``kernel/cmdline`` as ``cmdline``,
+single file with its settings. ``sync-vault.host-files-dir`` goes to ``<host>/stuff/``
+(``sync-vault.host-files-vault-dir``) with its file modes. Files in ``/etc`` are saved under
+``<host>/etc/`` with the names in ``sync-vault.etc-files`` (``kernel/cmdline`` as ``cmdline``,
 ``zfs/zpool.cache`` as ``zpool.cache``). Files in the vault are never deleted. The changes are
 listed on the terminal. Without ``--apply``, the vault is opened read-only and the files that
 would be copied are listed.
@@ -59,7 +59,7 @@ or a matching C library, as long as the programs it calls are in ``PATH``. It go
 ``bundle.directory`` (``~/.local/state/tatsh-rescue/bundle`` by default) with a record of the
 source it was built from. A rerun with the same source is skipped (``--force`` builds again).
 
-To build with a Python managed by uv, set ``bundle.managed_python`` to ``true`` and
+To build with a Python managed by uv, set ``bundle.managed-python`` to ``true`` and
 ``bundle.python`` to a version such as ``3.14``. Install it with ``uv python install`` unless uv
 downloads Python versions itself.
 
@@ -69,7 +69,7 @@ copies the running program, and ``build`` is refused (it installs the source int
 system).
 
 Wi-Fi passwords stored in KWallet are read from the wallet of the user who ran ``sudo`` (or
-``sync-vault.wallet_user``) and written into the vault copies only.
+``sync-vault.wallet-user``) and written into the vault copies only.
 
 Mounting the vault on a running machine
 ---------------------------------------
@@ -80,13 +80,13 @@ Mounting the vault on a running machine
    tatsh-rescue vault mount --read-only --keyring
    tatsh-rescue vault unmount
 
-The vault is mounted at ``drives.vault_mount``. Its files belong to root. The device-mapper name
-of the vault is ``drives.vault_map_name`` followed by the serial number of the drive. A mount
+The vault is mounted at ``drives.vault-mount``. Its files belong to root. The device-mapper name
+of the vault is ``drives.vault-map-name`` followed by the serial number of the drive. A mount
 point with the vault of another drive is refused. ``vault unmount DRIVE`` closes the vault of
 DRIVE when it is open but not mounted.
 ``vault store-passphrase`` stores the passphrase in the keyring, and ``--keyring`` (or
-``drives.passphrase_from_keyring``) reads it instead of prompting. A keyring that does not respond
-within ``drives.keyring_timeout`` seconds is skipped.
+``drives.passphrase-from-keyring``) reads it instead of prompting. A keyring that does not respond
+within ``drives.keyring-timeout`` seconds is skipped.
 
 SSH host keys for the rescue system
 -----------------------------------
@@ -95,7 +95,7 @@ SSH host keys for the rescue system
 
    tatsh-rescue known-hosts
 
-``known-hosts`` collects the host keys of the machines in ``known_hosts.aliases`` from your
+``known-hosts`` collects the host keys of the machines in ``known-hosts.aliases`` from your
 ``~/.ssh/known_hosts`` and from the host keys of this machine. The next build installs the result
 as ``/etc/ssh/ssh_known_hosts``.
 

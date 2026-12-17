@@ -227,9 +227,14 @@ async def test_selftest(mocker: MockerFixture, settings: Settings, rescue_root: 
     ssh = rescue_root / 'etc' / 'ssh'
     ssh.mkdir(parents=True)
     (ssh / 'ssh_host_rsa_key.pub').write_text('')
+    staged = rescue_root / 'usr' / 'share' / 'tatsh-rescue' / 'root'
+    (staged / 'notes').mkdir(parents=True)
+    (staged / 'todo.txt').write_text('fix it\n')
     if everything:
         (efivars / SECURE_BOOT).write_bytes(b'\x06\x00\x00\x00\x01')
         (ssh / 'ssh_host_ed25519_key.pub').write_text('key\n')
+        (rescue_root / 'root' / 'notes').mkdir(parents=True)
+        (rescue_root / 'root' / 'todo.txt').write_text('fix it\n')
         mocker.patch('tatsh_rescue.rescue.output', return_value='rescue\n')
     else:
         mocker.patch('tatsh_rescue.rescue.output', side_effect=CommandFailed('hostname', 1))
@@ -240,6 +245,21 @@ async def test_selftest(mocker: MockerFixture, settings: Settings, rescue_root: 
     assert 'command-tatsh-rescue' in results
     assert 'service-NetworkManager.service' in results
     assert 'not-running-sshd.service' in results
+    assert 'added-notes' in results
+    assert 'added-todo.txt' in results
+
+
+async def test_selftest_added_partial(mocker: MockerFixture, settings: Settings,
+                                      rescue_root: Path) -> None:
+    staged = rescue_root / 'usr' / 'share' / 'tatsh-rescue' / 'root'
+    (staged / 'notes').mkdir(parents=True)
+    (staged / 'todo.txt').write_text('')
+    (rescue_root / 'root').mkdir()
+    (rescue_root / 'root' / 'todo.txt').write_text('')
+    mocker.patch('tatsh_rescue.rescue.output', return_value='rescue\n')
+    mocker.patch('tatsh_rescue.rescue.succeeds', return_value=True)
+    results = [(r.name, r.passed) for r in await selftest(settings) if r.name.startswith('added-')]
+    assert results == [('added-notes', False), ('added-todo.txt', True)]
 
 
 async def test_selftest_without_optional_checks(mocker: MockerFixture, settings: Settings,
@@ -254,3 +274,4 @@ async def test_selftest_without_optional_checks(mocker: MockerFixture, settings:
     assert 'esp-read-only' not in names
     assert 'ssh-host-keys' not in names
     assert not any(n.startswith('command-') for n in names)
+    assert not any(n.startswith('added-') for n in names)

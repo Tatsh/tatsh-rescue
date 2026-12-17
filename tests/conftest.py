@@ -77,6 +77,9 @@ def settings(tmp_path: Path) -> Settings:
         'drives': {
             'vault_mount': tmp_path / 'mnt'
         },
+        'mei': {
+            'directory': tmp_path / 'mei'
+        },
         'known_hosts': {
             'path': tmp_path / 'known_hosts'
         },
@@ -208,6 +211,9 @@ def rescue_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     root = tmp_path / 'rescue-root'
     monkeypatch.setattr('tatsh_rescue.rescue.LOGIN_MARKER', root / 'run' / 'login.offered')
     monkeypatch.setattr('tatsh_rescue.rescue.NM_RUNTIME_DIR', root / 'run' / 'nm')
+    monkeypatch.setattr('tatsh_rescue.rescue.ROOT_ADDITIONS_DIR',
+                        root / 'usr' / 'share' / 'tatsh-rescue' / 'root')
+    monkeypatch.setattr('tatsh_rescue.rescue.ROOT_HOME', root / 'root')
     monkeypatch.setattr('tatsh_rescue.rescue.ROOT_SSH_DIR', root / 'root' / '.ssh')
     monkeypatch.setattr('tatsh_rescue.rescue.SSH_DIR', root / 'etc' / 'ssh')
     (root / 'run').mkdir(parents=True)

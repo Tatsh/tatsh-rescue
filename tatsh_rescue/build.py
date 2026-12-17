@@ -6,7 +6,8 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from importlib.metadata import requires
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
+import functools
 import hashlib
 import logging
 import operator
@@ -27,14 +28,15 @@ from .progress import status, step
 from .system import is_frozen, output, run
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, Iterable
+    from collections.abc import AsyncGenerator, Iterable, Mapping
 
     from .config import Settings
 
 __all__ = ('CHROOT_OUT', 'IMAGE_SETTINGS', 'REQUIRED_TOOLS', 'TOOL_PREFIX', 'BuildError',
            'Manifest', 'build', 'check_mei_archives', 'check_tools', 'chroot_mounts', 'download',
-           'in_chroot', 'latest_stage3', 'read_bash_scripts', 'read_manifest', 'rehearse_build',
-           'runtime_requirements', 'sha256', 'signer_subject', 'verify_release_signature')
+           'find_root_additions', 'in_chroot', 'latest_stage3', 'read_bash_scripts',
+           'read_manifest', 'rehearse_build', 'runtime_requirements', 'sha256', 'signer_subject',
+           'verify_release_signature')
 
 log = logging.getLogger(__name__)
 
@@ -330,31 +332,103 @@ async def download(url: str, dest: Path, *, idle_seconds: float = 60) -> None:
                        if total else f'{dest.name}: {received // _MIB} MiB')
 
 
-async def check_mei_archives(settings: Settings) -> None:
+async def check_mei_archives(settings: Settings) -> dict[str, Path]:
     """
-    Check the Intel ME tools archives against their pinned SHA-256.
+    Find the Intel ME tools archives and check them against their pinned SHA-256.
+
+    Each archive is searched for by file name anywhere under the archive directory. Of several
+    copies, the first in path order that matches the pin is used.
 
     Parameters
     ----------
     settings : Settings
         Settings with the archive directory and pins.
 
+    Returns
+    -------
+    dict[str, Path]
+        Archive file name to the copy that matches its pin.
+
     Raises
     ------
     BuildError
-        If an archive is missing or its hash differs.
+        If an archive is missing or no copy of it matches its pin.
     """
-    if (directory := settings.mei.directory) is None:
-        return
+    mei = settings.mei
+    if not mei.archives:
+        return {}
     check_tools(('7z',))
-    for archive in settings.mei.archives:
-        path = directory / archive.name
-        if not await anyio.Path(path).is_file():
-            msg = f'Missing `{path}`.'
+    names = {archive.name for archive in mei.archives}
+    copies: dict[str, list[Path]] = {}
+    if await anyio.Path(mei.directory).is_dir():
+        async for path in anyio.Path(mei.directory).rglob('*'):
+            if path.name in names and await path.is_file():
+                copies.setdefault(path.name, []).append(Path(path))
+    found = {}
+    for archive in mei.archives:
+        if not (paths := sorted(copies.get(archive.name, ()))):
+            msg = f'`{archive.name}` is not under `{mei.directory}`. Download it and put it there.'
             raise BuildError(msg)
-        if (digest := await sha256(path)) != archive.sha256:
-            msg = f'`{path}`: SHA-256 {digest} is not the pinned {archive.sha256}.'
+        digests = []
+        for copy in paths:
+            if (digest := await sha256(copy)) == archive.sha256:
+                log.info('Using `%s`.', copy)
+                found[archive.name] = copy
+                break
+            digests.append(f'`{copy}` is {digest}')
+        else:
+            msg = (f'No copy of `{archive.name}` has the pinned SHA-256 {archive.sha256} '
+                   f'({"; ".join(digests)}).')
             raise BuildError(msg)
+    return found
+
+
+def _glob(pattern: Path) -> list[Path]:
+    return sorted(Path(pattern.anchor).glob(str(pattern.relative_to(pattern.anchor))))
+
+
+async def find_root_additions(settings: Settings) -> tuple[Path, ...]:
+    """
+    Find the directories and files to copy into ``/root`` of the rescue system.
+
+    Parameters
+    ----------
+    settings : Settings
+        Settings with the glob patterns (``image.add-dir`` and ``image.add-file``).
+
+    Returns
+    -------
+    tuple[Path, ...]
+        Matches of ``image.add-dir`` and then ``image.add-file``, each in pattern order and then
+        path order, without duplicates.
+
+    Raises
+    ------
+    BuildError
+        If a pattern does not match anything, a match is not a directory (``image.add-dir``) or a
+        file (``image.add-file``), the name of a match has a backslash or a newline, or two
+        different matches have the same name.
+    """
+    image = settings.image
+    found: dict[str, Path] = {}
+    for patterns, is_kind, kind in ((image.add_dir, anyio.Path.is_dir, 'a directory'),
+                                    (image.add_file, anyio.Path.is_file, 'a file')):
+        for pattern in patterns:
+            if not (matches := await anyio.to_thread.run_sync(_glob, pattern)):
+                msg = f'`{pattern}` does not match anything.'
+                raise BuildError(msg)
+            for match in matches:
+                if not await is_kind(anyio.Path(match)):
+                    msg = f'`{match}` (from `{pattern}`) is not {kind}.'
+                    raise BuildError(msg)
+                if '\\' in match.name or '\n' in match.name:
+                    msg = (f'The name of `{match}` has a backslash or a newline. Rename it to '
+                           'add it to /root.')
+                    raise BuildError(msg)
+                if (other := found.setdefault(match.name, match)) != match:
+                    msg = f'`{other}` and `{match}` would both be /root/{match.name}.'
+                    raise BuildError(msg)
+    return tuple(found.values())
 
 
 async def read_bash_scripts(settings: Settings) -> list[str]:
@@ -611,17 +685,35 @@ async def _configure_rootfs(settings: Settings, bash_scripts: Iterable[str]) -> 
     await resolv.symlink_to('../run/systemd/resolve/stub-resolv.conf')
 
 
-async def _install_mei(settings: Settings, tmp: Path) -> tuple[str, ...]:
+async def _install_root_additions(settings: Settings, additions: Iterable[Path]) -> None:
+    root = settings.build.chroot
+    staging = root / render.ROOT_ADDITIONS_DIR.relative_to('/')
+    await run('rm', '-rf', str(staging))
+    names = []
+    for path in additions:
+        await anyio.Path(staging).mkdir(mode=0o755, parents=True, exist_ok=True)
+        if await anyio.Path(path).is_dir():
+            await anyio.to_thread.run_sync(
+                functools.partial(shutil.copytree, path, staging / path.name, symlinks=True))
+        else:
+            await anyio.to_thread.run_sync(shutil.copy2, path, staging / path.name)
+        log.info('Added `%s` as /root/%s.', path, path.name)
+        names.append(path.name)
+    await _install_optional(root / 'usr/lib/tmpfiles.d/tatsh-rescue-root.conf',
+                            render.root_additions_tmpfiles(names))
+
+
+async def _install_mei(settings: Settings, tmp: Path, archives: Mapping[str,
+                                                                        Path]) -> tuple[str, ...]:
     mei = settings.mei
-    if mei.directory is None or not mei.archives:
+    if not mei.archives:
         log.info('No Intel ME tools are configured.')
         return ()
     target = settings.build.chroot / 'opt/intel-me'
     await run('rm', '-rf', str(target))
     extracted = tmp / 'mei'
     for archive in mei.archives:
-        await run('7z', 'x', '-y', '-bso0', '-bsp0', f'-o{extracted}',
-                  str(mei.directory / archive.name))
+        await run('7z', 'x', '-y', '-bso0', '-bsp0', f'-o{extracted}', str(archives[archive.name]))
         for item in archive.files:
             await _install(target / archive.target / item.target, await anyio.Path(
                 extracted / item.source).read_bytes(), 0o755 if item.executable else 0o644)
@@ -759,17 +851,34 @@ async def _sums(settings: Settings) -> None:
                                           encoding='utf-8')
 
 
+class _Inputs(NamedTuple):
+    """Checked inputs of a build."""
+
+    bash_scripts: list[str]
+    """Contents of the appended bash scripts."""
+    mei_archives: dict[str, Path]
+    """Intel ME tools archive name to the copy that matches its pin."""
+    root_additions: tuple[Path, ...]
+    """Directories and files copied into ``/root``."""
+    stage3: str
+    """Path of the latest stage3 on the mirror."""
+    subject: str
+    """Subject of the signing certificate."""
+
+
 async def _check_and_find_stage3(settings: Settings, session: niquests.AsyncSession, tmp: Path,
-                                 gnupg_home: Path) -> tuple[str, list[str], str]:
+                                 gnupg_home: Path) -> _Inputs:
     if is_frozen():
         msg = 'The single-file program cannot build the rescue system. Use an installed copy.'
         raise BuildError(msg)
-    with step('Check the tools, the signing key, the bash scripts, and the Intel ME archives'):
+    with step('Check the tools, the signing key, the bash scripts, the files added to /root, and '
+              'the Intel ME archives'):
         check_tools(REQUIRED_TOOLS)
         subject = await signer_subject(settings)
         log.info('Signing with %s.', subject)
         bash_scripts = await read_bash_scripts(settings)
-        await check_mei_archives(settings)
+        root_additions = await find_root_additions(settings)
+        mei_archives = await check_mei_archives(settings)
     await anyio.Path(gnupg_home).mkdir(mode=0o700)
     with step('Find the latest stage3'):
         await output('gpg',
@@ -781,7 +890,11 @@ async def _check_and_find_stage3(settings: Settings, session: niquests.AsyncSess
                      quiet=True)
         stage3 = await latest_stage3(settings, session, gnupg_home, tmp)
         log.info('The latest stage3 is %s.', stage3)
-    return subject, bash_scripts, stage3
+    return _Inputs(bash_scripts=bash_scripts,
+                   mei_archives=mei_archives,
+                   root_additions=root_additions,
+                   stage3=stage3,
+                   subject=subject)
 
 
 async def rehearse_build(settings: Settings,
@@ -817,7 +930,7 @@ async def rehearse_build(settings: Settings,
     build_settings = settings.build
     async with anyio.TemporaryDirectory() as tmp_name:
         tmp = Path(tmp_name)
-        subject, _, stage3 = await _check_and_find_stage3(settings, session, tmp, tmp / 'gnupg')
+        inputs = await _check_and_find_stage3(settings, session, tmp, tmp / 'gnupg')
     marker = anyio.Path(build_settings.chroot) / _STAGE3_MARKER
     have = (None if fresh or not await marker.is_file() else
             (await marker.read_text(encoding='utf-8')).strip())
@@ -827,21 +940,25 @@ async def rehearse_build(settings: Settings,
     portage = settings.portage
     repositories = ', '.join(r.name for r in portage.repositories)
     synced = f', then sync {repositories}' if repositories else ''
-    mei = f', with the Intel ME tools from {d}' if (d := settings.mei.directory) else ''
+    mei = (f', with the Intel ME tools from {", ".join(map(str, inputs.mei_archives.values()))}'
+           if inputs.mei_archives else '')
+    added = (f', and add {", ".join(map(str, inputs.root_additions))} to the image for copying '
+             'into /root at boot' if inputs.root_additions else '')
     delete = (
         f'Delete {build_settings.chroot} and {build_settings.out_dir} (refused while anything is '
         'mounted under the chroot).')
     chroot = (f'Update the existing chroot ({have}).' if have is not None else
-              f'Download and verify {stage3}, then extract it to {build_settings.chroot}.')
+              f'Download and verify {inputs.stage3}, then extract it to {build_settings.chroot}.')
     return [
         *((delete,) if fresh else ()), chroot,
         f'Configure Portage and dracut in the chroot, and run emerge-webrsync and getuto{synced}.',
         ('Emerge @world with --getbinpkg --update --deep --newuse: '
          f'{" ".join(sorted(set(portage.packages)))}.'),
         (f'Configure the rescue system (hostname {settings.image.hostname}, systemd services, '
-         f'bash settings and scripts, SSH settings and known hosts, and this program){mei}.'),
+         f'bash settings and scripts, SSH settings and known hosts, and this program){mei}'
+         f'{added}.'),
         ('Build the initrd with dracut, the root image with mksquashfs and veritysetup, and '
-         f'the unified kernel image with ukify, signed with {subject}.'),
+         f'the unified kernel image with ukify, signed with {inputs.subject}.'),
         ('Write root.squashfs, verity.img, esp/, manifest.json, and SHA256SUMS to '
          f'{build_settings.out_dir}.')
     ]
@@ -879,18 +996,18 @@ async def build(settings: Settings,
     async with anyio.TemporaryDirectory() as tmp_name:
         tmp = Path(tmp_name)
         gnupg_home = tmp / 'gnupg'
-        subject, bash_scripts, stage3 = await _check_and_find_stage3(settings, session, tmp,
-                                                                     gnupg_home)
+        inputs = await _check_and_find_stage3(settings, session, tmp, gnupg_home)
         with step('Prepare the chroot'):
-            have = await _stage3(settings, stage3, gnupg_home, fresh=fresh)
+            have = await _stage3(settings, inputs.stage3, gnupg_home, fresh=fresh)
             await _configure_portage(settings)
         async with chroot_mounts(settings):
             with step('Install and update packages'):
                 await _emerge(settings)
             with step('Configure the rescue system'):
                 await _install_tool(settings)
-                await _configure_rootfs(settings, bash_scripts)
-                intel_me = await _install_mei(settings, tmp)
+                await _configure_rootfs(settings, inputs.bash_scripts)
+                await _install_root_additions(settings, inputs.root_additions)
+                intel_me = await _install_mei(settings, tmp, inputs.mei_archives)
             with step('Build the initrd'):
                 version, kernel = await _kernel(settings)
                 log.info('Kernel %s: `%s`.', version, kernel)
@@ -906,7 +1023,7 @@ async def build(settings: Settings,
                         root_hash=root_hash,
                         root_size=size,
                         root_uuid=uuids.root,
-                        signer=subject,
+                        signer=inputs.subject,
                         stage3=have,
                         verity_uuid=uuids.verity)
     await (anyio.Path(settings.build.out_dir) / 'manifest.json').write_text(

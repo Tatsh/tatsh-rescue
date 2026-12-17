@@ -14,10 +14,10 @@ Creating the keys
    tatsh-rescue secureboot keys --apply
 
 The command creates ``secureboot/PK.*``, ``secureboot/KEK.*``, ``secureboot/GUID``, and
-``recovery-db/db.*`` in ``sync-vault.shared_dir``. Without ``--apply``, it rehearses in a
+``recovery-db/db.*`` in ``sync-vault.shared-dir``. Without ``--apply``, it rehearses in a
 temporary copy of the directory. Existing keys are not replaced (an empty file counts as missing).
-Names (followed by the year), key size, and validity come from ``secure_boot.key_names``,
-``key_bits``, and ``key_days``. A directory with keys of the per-machine layout
+Names (followed by the year), key size, and validity come from ``secure-boot.key-names``,
+``key-bits``, and ``key-days``. A directory with keys of the per-machine layout
 (``*/secureboot/PK.key``) is refused. ``sync-vault`` merges the directory into the vault root.
 
 Moving a machine to the shared keys
@@ -48,7 +48,7 @@ command again after each step until it reports that it is done:
 Files are created with umask 077. A failed write reports whether the firmware is in Setup Mode and
 the size of each variable.
 
-The KEK has the Microsoft KEK certificates from ``secure_boot.extra_kek`` (each with a pinned
+The KEK has the Microsoft KEK certificates from ``secure-boot.extra-kek`` (each with a pinned
 SHA-256) and the shared KEK. dbx is not changed. After a reset, type the LUKS passphrase once and
 enrol the TPM again (PCR 7 changes).
 
@@ -65,8 +65,8 @@ Adding a certificate to the KEK of a machine with its own PK
 
 The Microsoft KEK CA 2011 expired in June 2026, and Microsoft signs new db and dbx updates with the
 Microsoft KEK 2K CA 2023. On a machine that keeps its own PK, this command appends the certificate
-named by ``secure_boot.append_kek`` (``microsoft-2023``, or ``--certificate``) from
-``secure_boot.extra_kek`` to KEK. The update is signed with the private key of the enrolled PK, and
+named by ``secure-boot.append-kek`` (``microsoft-2023``, or ``--certificate``) from
+``secure-boot.extra-kek`` to KEK. The update is signed with the private key of the enrolled PK, and
 the existing KEK entries are not changed. The machine must be in User Mode, PK must have exactly
 one certificate, and the key must match it. Without ``--apply``, the signed update is built and
 discarded. When KEK already includes the certificate, the command stops without a change. After a

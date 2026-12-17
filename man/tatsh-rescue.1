@@ -58,14 +58,14 @@ The seeding machine is a Linux system with these programs:
 \fBmkfs.btrfs\fP, \fBrsync\fP, \fBlosetup\fP, and \fBudevadm\fP\&.
 .IP \(bu 2
 \fBukify\fP (systemd), \fBsbsign\fP and \fBsbverify\fP (sbsigntools), and the unsigned systemd\-boot
-image (\fBsecure_boot.systemd_boot\fP).
+image (\fBsecure\-boot.systemd\-boot\fP).
 .IP \(bu 2
 The Gentoo release key at \fB/usr/share/openpgp\-keys/gentoo\-release.asc\fP
 (\fBsec\-keys/openpgp\-keys\-gentoo\-release\fP).
 .IP \(bu 2
 efitools (\fBsign\-efi\-sig\-list\fP, \fBefi\-updatevar\fP) for \fBsecureboot reset\fP\&.
 .IP \(bu 2
-\fB7z\fP when Intel ME tools are included.
+\fB7z\fP when Intel ME tools are included (the archives go under \fB~/.local/share/tatsh\-rescue\fP).
 .IP \(bu 2
 QEMU with OVMF (edk2), or VirtualBox, for the test machine.
 .UNINDENT
@@ -95,7 +95,7 @@ tatsh\-rescue secureboot keys \-\-apply
 .UNINDENT
 .UNINDENT
 .sp
-The keys go to \fBsync\-vault.shared_dir\fP (\fB/var/lib/tatsh\-rescue/keys\fP by default). The recovery
+The keys go to \fBsync\-vault.shared\-dir\fP (\fB/var/lib/tatsh\-rescue/keys\fP by default). The recovery
 key signs only the boot files of the rescue drive, never the kernel of a machine.
 \fI\%Secure Boot keys\fP describes how each machine is moved to these keys.
 .sp
@@ -110,9 +110,9 @@ tatsh\-rescue ssh\-key \-\-apply
 .UNINDENT
 .sp
 \fBssh\-keygen\fP prompts for a passphrase for the key, and a key without one is refused. The key goes
-to \fBrescue\-ssh/\fP (\fBimage.vault_ssh_dir\fP) in the shared directory with mode 0400, and
+to \fBrescue\-ssh/\fP (\fBimage.vault\-ssh\-dir\fP) in the shared directory with mode 0400, and
 \fBsync\-vault\fP copies it into the vault. The public key is written next to it and to
-\fB~/.config/tatsh\-rescue/rescue\-ssh.pub\fP (\fBssh_key.public_copy\fP). Add the public key to
+\fB~/.config/tatsh\-rescue/rescue\-ssh.pub\fP (\fBssh\-key.public\-copy\fP). Add the public key to
 \fB~/.ssh/authorized_keys\fP on each machine. An existing key is not replaced. In the rescue system,
 \fBrescue load\fP adds the key to an \fBssh\-agent\fP\&.
 .SS Configuration
@@ -124,9 +124,9 @@ to start:
 .sp
 .EX
 [sync\-vault]
-wifi_patterns = [\(dqhome\(dq, \(dqoffice*\(dq]
+wifi\-patterns = [\(dqhome\(dq, \(dqoffice*\(dq]
 
-[known_hosts.aliases]
+[known\-hosts.aliases]
 server = [\(dqserver\(dq, \(dqserver.example.com\(dq]
 .EE
 .UNINDENT
@@ -180,10 +180,11 @@ the file given with \fB\-\-config\fP\&.
 Command line options of the command that uses the setting.
 .UNINDENT
 .sp
-The file has one table per section (\fB[build]\fP, \fB[image]\fP, and so on). Tables are merged key
-by key with the defaults. A list replaces the default list. An unknown key or an invalid value
-stops every command with a message. \fBtatsh\-rescue config\fP displays the settings in effect as
-JSON, and its output is a complete reference of the current values.
+The file has one table per section (\fB[build]\fP, \fB[image]\fP, and so on). Keys and table names use
+hyphens between words (\fBwork\-dir\fP, \fB[secure\-boot]\fP). Tables are merged key by key with the
+defaults. A list replaces the default list. An unknown key or an invalid value stops every command
+with a message. \fBtatsh\-rescue config\fP displays the settings in effect as JSON, and its output is a
+complete reference of the current values.
 .sp
 When a command runs itself again as root, it passes the resolved settings in a private temporary
 file. The root process does not read your configuration file.
@@ -201,6 +202,8 @@ serial log and QEMU files of the test machine, and the test image).
 \fB/var/lib/tatsh\-rescue/\fP for files root creates (\fBbuild/\fP with the chroot and output, and
 \fBkeys/\fP with the shared keys).
 .UNINDENT
+.sp
+Files you download (the Intel ME tools archives) go in \fB~/.local/share/tatsh\-rescue/\fP\&.
 .SS Sections
 .INDENT 0.0
 .TP
@@ -208,8 +211,8 @@ serial log and QEMU files of the test machine, and the test image).
 Mirror, stage3 flavour, Portage profile, release key, and the build directory.
 .TP
 .B \fB[portage]\fP
-\fBmake.conf\fP values (\fBcommon_flags\fP, \fBuse\fP, \fBfeatures\fP, \fBinstall_mask\fP, and any other
-variable in \fBmake_conf\fP), \fBpackage.use\fP, \fBpackage.license\fP, \fBpackage.accept_keywords\fP,
+\fBmake.conf\fP values (\fBcommon\-flags\fP, \fBuse\fP, \fBfeatures\fP, \fBinstall\-mask\fP, and any other
+variable in \fBmake\-conf\fP), \fBpackage.use\fP, \fBpackage.license\fP, \fBpackage.accept_keywords\fP,
 the world set (\fBpackages\fP), and added repositories (\fBrepositories\fP).
 .TP
 .B \fB[dracut]\fP
@@ -218,17 +221,18 @@ Modules and drivers added and omitted, \fBhostonly\fP, compression, and any othe
 .TP
 .B \fB[image]\fP
 Everything about the running rescue system: host name, automatic login (\fBautologin\fP,
-\fBautologin_user\fP, \fBautologin_tty\fP), read\-only ESP (\fBesp_read_only\fP), the \fBdig\fP stand\-in
-(\fBdig_fallback\fP), console log level, enabled and disabled services, SSH host key generation,
-SSH client hosts (\fBssh_hosts\fP), the SSH keys loaded from the vault (\fBssh_keys\fP), bash
+\fBautologin\-user\fP, \fBautologin\-tty\fP), read\-only ESP (\fBesp\-read\-only\fP), the \fBdig\fP stand\-in
+(\fBdig\-fallback\fP), console log level, enabled and disabled services, SSH host key generation,
+SSH client hosts (\fBssh\-hosts\fP), the SSH keys loaded from the vault (\fBssh\-keys\fP), bash
 settings (\fB[image.bash]\fP, including aliases and appended script files), the kernel command
-line, the boot menu timeout, memtest86+, and the self\-test commands.
+line, the boot menu timeout, memtest86+, the self\-test commands, and the directories and files
+copied into \fB/root\fP (\fBadd\-dir\fP and \fBadd\-file\fP, see \fI\%Rescue system\fP).
 .TP
 .B \fB[drives]\fP
 Partition names and sizes, the optional \fBserial\fP, the vault mapping name and mount point, and
 the keyring entry of the vault passphrase.
 .TP
-.B \fB[secure_boot]\fP
+.B \fB[secure\-boot]\fP
 Signing key and certificate, the required certificate subject, new key names and sizes, the
 extra KEK certificates with their pinned SHA\-256, the certificate \fBsecureboot append\-kek\fP
 adds, and the EFI variable names.
@@ -237,7 +241,7 @@ adds, and the EFI variable names.
 The single\-file program from \fBtatsh\-rescue bundle\fP: output directory, Python (system or managed
 by uv), build tools, the patchelf program, static linking, and the uv program.
 .TP
-.B \fB[ssh_key]\fP
+.B \fB[ssh\-key]\fP
 The SSH key of the rescue drive created by \fBtatsh\-rescue ssh\-key\fP: comment, file name, and
 the path of the public key copy.
 .TP
@@ -245,11 +249,14 @@ the path of the public key copy.
 What \fBsync\-vault\fP saves: \fB/etc\fP files and directories, Wi\-Fi profile patterns, the shared
 directory merged into the vault root, and an optional directory of host files.
 .TP
-.B \fB[known_hosts]\fP
+.B \fB[known\-hosts]\fP
 Host key aliases for \fBtatsh\-rescue known\-hosts\fP and the output path.
 .TP
 .B \fB[mei]\fP
-Intel (CS)ME System Tools archives with pinned SHA\-256 and the files installed from each.
+Intel (CS)ME System Tools archives with pinned SHA\-256 and the files installed from each, and
+the directory searched for them (\fB~/.local/share/tatsh\-rescue\fP by default). Download the
+archives as they are and put them anywhere under the directory. Each is found by file name in
+any subdirectory, and the first copy that matches its pin is used.
 .TP
 .B \fB[vm]\fP
 The test machine: backend (\fBqemu\fP or \fBvirtualbox\fP), name, memory, processors, window, time
@@ -265,21 +272,21 @@ sudo = [\(dqsudo\(dq]
 
 [drives]
 serial = \(dq0123456789ABCDEF\(dq
-passphrase_from_keyring = true
+passphrase\-from\-keyring = true
 
 [image]
 hostname = \(dqrescue\(dq
 autologin = true
-esp_read_only = true
-dig_fallback = false
-ssh_keys = [\(dqid_ed25519\(dq, \(dqid_rsa\(dq]
+esp\-read\-only = true
+dig\-fallback = false
+ssh\-keys = [\(dqid_ed25519\(dq, \(dqid_rsa\(dq]
 
-[[image.ssh_hosts]]
+[[image.ssh\-hosts]]
 patterns = [\(dqserver\(dq]
 options = { User = \(dqadmin\(dq, Port = \(dq2222\(dq }
 
 [image.bash]
-set_options = [\(dqvi\(dq]
+set\-options = [\(dqvi\(dq]
 environment = { EDITOR = \(dqnano\(dq }
 files = [\(dq~/.config/tatsh\-rescue/functions.bash\(dq]
 
@@ -288,16 +295,16 @@ packages = [\(dqapp\-editors/nano\(dq, \(dqsys\-fs/cryptsetup\(dq, \(dqsys\-kern
 
 [[portage.repositories]]
 name = \(dqmy\-overlay\(dq
-sync_uri = \(dqhttps://example.com/my\-overlay.git\(dq
+sync\-uri = \(dqhttps://example.com/my\-overlay.git\(dq
 
 [dracut]
 extra = { kernel_cmdline = \(dqquiet\(dq }
 
 [sync\-vault]
-wifi_patterns = [\(dqhome\(dq, \(dqoffice*\(dq]
-host_files_dir = \(dq/root/files\(dq
+wifi\-patterns = [\(dqhome\(dq, \(dqoffice*\(dq]
+host\-files\-dir = \(dq/root/files\(dq
 
-[known_hosts.aliases]
+[known\-hosts.aliases]
 server = [\(dqserver\(dq, \(dqserver.example.com\(dq]
 .EE
 .UNINDENT
@@ -316,7 +323,7 @@ Every setting, grouped by topic.
 .IP \(bu 2
 \fI\%bundle (tatsh_rescue.config.BundleSettings)\fP
 .IP \(bu 2
-\fI\%data_dir (pathlib.Path)\fP
+\fI\%data\-dir (pathlib.Path)\fP
 .IP \(bu 2
 \fI\%dracut (tatsh_rescue.config.DracutSettings)\fP
 .IP \(bu 2
@@ -324,19 +331,19 @@ Every setting, grouped by topic.
 .IP \(bu 2
 \fI\%image (tatsh_rescue.config.ImageSettings)\fP
 .IP \(bu 2
-\fI\%known_hosts (tatsh_rescue.config.KnownHostsSettings)\fP
+\fI\%known\-hosts (tatsh_rescue.config.KnownHostsSettings)\fP
 .IP \(bu 2
 \fI\%mei (tatsh_rescue.config.MEISettings)\fP
 .IP \(bu 2
 \fI\%portage (tatsh_rescue.config.PortageSettings)\fP
 .IP \(bu 2
-\fI\%secure_boot (tatsh_rescue.config.SecureBootSettings)\fP
+\fI\%secure\-boot (tatsh_rescue.config.SecureBootSettings)\fP
 .IP \(bu 2
-\fI\%ssh_key (tatsh_rescue.config.SSHKeySettings)\fP
+\fI\%ssh\-key (tatsh_rescue.config.SSHKeySettings)\fP
 .IP \(bu 2
 \fI\%sudo (tuple[str, ...])\fP
 .IP \(bu 2
-\fI\%sync_vault (tatsh_rescue.config.SyncSettings)\fP
+\fI\%sync\-vault (tatsh_rescue.config.SyncSettings)\fP
 .IP \(bu 2
 \fI\%vm (tatsh_rescue.config.VMSettings)\fP
 .UNINDENT
@@ -353,7 +360,7 @@ Single\-file build of this program for the vault.
 .UNINDENT
 .INDENT 7.0
 .TP
-.B field data_dir : Path = \fBPosixPath(\(aq~/.config/tatsh\-rescue/files\(aq)\fP
+.B field data\-dir : Path = \fBPosixPath(\(aq~/.config/tatsh\-rescue/files\(aq)\fP (name \(aqdata_dir\(aq)
 Directory whose files replace packaged data files at the same relative path.
 .UNINDENT
 .INDENT 7.0
@@ -373,7 +380,7 @@ Rescue system contents and behaviour.
 .UNINDENT
 .INDENT 7.0
 .TP
-.B field known_hosts : \fI\%KnownHostsSettings\fP [Optional]
+.B field known\-hosts : \fI\%KnownHostsSettings\fP [Optional] (name \(aqknown_hosts\(aq)
 Preset SSH known hosts.
 .UNINDENT
 .INDENT 7.0
@@ -388,12 +395,12 @@ Portage configuration of the chroot.
 .UNINDENT
 .INDENT 7.0
 .TP
-.B field secure_boot : \fI\%SecureBootSettings\fP [Optional]
+.B field secure\-boot : \fI\%SecureBootSettings\fP [Optional] (name \(aqsecure_boot\(aq)
 Signing and Secure Boot variables.
 .UNINDENT
 .INDENT 7.0
 .TP
-.B field ssh_key : \fI\%SSHKeySettings\fP [Optional]
+.B field ssh\-key : \fI\%SSHKeySettings\fP [Optional] (name \(aqssh_key\(aq)
 SSH key of the rescue drive.
 .UNINDENT
 .INDENT 7.0
@@ -403,7 +410,7 @@ Command prefix for steps that need root when not running as root.
 .UNINDENT
 .INDENT 7.0
 .TP
-.B field sync_vault : \fI\%SyncSettings\fP [Optional] (alias \(aqsync\-vault\(aq)
+.B field sync\-vault : \fI\%SyncSettings\fP [Optional] (name \(aqsync_vault\(aq)
 What a vault receives from each machine (\fB[sync\-vault]\fP in the configuration file).
 .UNINDENT
 .INDENT 7.0
@@ -415,9 +422,9 @@ Test machine.
 .SS Data files
 .sp
 The vault README and the Microsoft KEK certificates are package data. A file with the same
-relative path in \fBdata_dir\fP (default \fB~/.config/tatsh\-rescue/files/\fP) replaces the packaged
+relative path in \fBdata\-dir\fP (default \fB~/.config/tatsh\-rescue/files/\fP) replaces the packaged
 copy, for example \fBfiles/vault\-README.md\fP\&. A replaced certificate must also match the pinned
-SHA\-256 in \fBsecure_boot.extra_kek\fP\&.
+SHA\-256 in \fBsecure\-boot.extra\-kek\fP\&.
 .SH MAINTENANCE
 .SS Updating the drive
 .INDENT 0.0
@@ -457,9 +464,9 @@ tatsh\-rescue sync\-vault \-\-apply
 .sp
 \fBsync\-vault\fP copies LUKS headers, partition tables, Secure Boot variables, the etckeeper history,
 SSH host keys, selected \fB/etc\fP files, Wi\-Fi profiles, the shared keys, and this program as a
-single file with its settings. \fBsync\-vault.host_files_dir\fP goes to \fB<host>/stuff/\fP
-(\fBsync\-vault.host_files_vault_dir\fP) with its file modes. Files in \fB/etc\fP are saved under
-\fB<host>/etc/\fP with the names in \fBsync\-vault.etc_files\fP (\fBkernel/cmdline\fP as \fBcmdline\fP,
+single file with its settings. \fBsync\-vault.host\-files\-dir\fP goes to \fB<host>/stuff/\fP
+(\fBsync\-vault.host\-files\-vault\-dir\fP) with its file modes. Files in \fB/etc\fP are saved under
+\fB<host>/etc/\fP with the names in \fBsync\-vault.etc\-files\fP (\fBkernel/cmdline\fP as \fBcmdline\fP,
 \fBzfs/zpool.cache\fP as \fBzpool.cache\fP). Files in the vault are never deleted. The changes are
 listed on the terminal. Without \fB\-\-apply\fP, the vault is opened read\-only and the files that
 would be copied are listed.
@@ -484,7 +491,7 @@ or a matching C library, as long as the programs it calls are in \fBPATH\fP\&. I
 \fBbundle.directory\fP (\fB~/.local/state/tatsh\-rescue/bundle\fP by default) with a record of the
 source it was built from. A rerun with the same source is skipped (\fB\-\-force\fP builds again).
 .sp
-To build with a Python managed by uv, set \fBbundle.managed_python\fP to \fBtrue\fP and
+To build with a Python managed by uv, set \fBbundle.managed\-python\fP to \fBtrue\fP and
 \fBbundle.python\fP to a version such as \fB3.14\fP\&. Install it with \fBuv python install\fP unless uv
 downloads Python versions itself.
 .sp
@@ -494,7 +501,7 @@ copies the running program, and \fBbuild\fP is refused (it installs the source i
 system).
 .sp
 Wi\-Fi passwords stored in KWallet are read from the wallet of the user who ran \fBsudo\fP (or
-\fBsync\-vault.wallet_user\fP) and written into the vault copies only.
+\fBsync\-vault.wallet\-user\fP) and written into the vault copies only.
 .SS Mounting the vault on a running machine
 .INDENT 0.0
 .INDENT 3.5
@@ -507,13 +514,13 @@ tatsh\-rescue vault unmount
 .UNINDENT
 .UNINDENT
 .sp
-The vault is mounted at \fBdrives.vault_mount\fP\&. Its files belong to root. The device\-mapper name
-of the vault is \fBdrives.vault_map_name\fP followed by the serial number of the drive. A mount
+The vault is mounted at \fBdrives.vault\-mount\fP\&. Its files belong to root. The device\-mapper name
+of the vault is \fBdrives.vault\-map\-name\fP followed by the serial number of the drive. A mount
 point with the vault of another drive is refused. \fBvault unmount DRIVE\fP closes the vault of
 DRIVE when it is open but not mounted.
 \fBvault store\-passphrase\fP stores the passphrase in the keyring, and \fB\-\-keyring\fP (or
-\fBdrives.passphrase_from_keyring\fP) reads it instead of prompting. A keyring that does not respond
-within \fBdrives.keyring_timeout\fP seconds is skipped.
+\fBdrives.passphrase\-from\-keyring\fP) reads it instead of prompting. A keyring that does not respond
+within \fBdrives.keyring\-timeout\fP seconds is skipped.
 .SS SSH host keys for the rescue system
 .INDENT 0.0
 .INDENT 3.5
@@ -524,7 +531,7 @@ tatsh\-rescue known\-hosts
 .UNINDENT
 .UNINDENT
 .sp
-\fBknown\-hosts\fP collects the host keys of the machines in \fBknown_hosts.aliases\fP from your
+\fBknown\-hosts\fP collects the host keys of the machines in \fBknown\-hosts.aliases\fP from your
 \fB~/.ssh/known_hosts\fP and from the host keys of this machine. The next build installs the result
 as \fB/etc/ssh/ssh_known_hosts\fP\&.
 .SS Progress and time limits
@@ -554,10 +561,10 @@ tatsh\-rescue secureboot keys \-\-apply
 .UNINDENT
 .sp
 The command creates \fBsecureboot/PK.*\fP, \fBsecureboot/KEK.*\fP, \fBsecureboot/GUID\fP, and
-\fBrecovery\-db/db.*\fP in \fBsync\-vault.shared_dir\fP\&. Without \fB\-\-apply\fP, it rehearses in a
+\fBrecovery\-db/db.*\fP in \fBsync\-vault.shared\-dir\fP\&. Without \fB\-\-apply\fP, it rehearses in a
 temporary copy of the directory. Existing keys are not replaced (an empty file counts as missing).
-Names (followed by the year), key size, and validity come from \fBsecure_boot.key_names\fP,
-\fBkey_bits\fP, and \fBkey_days\fP\&. A directory with keys of the per\-machine layout
+Names (followed by the year), key size, and validity come from \fBsecure\-boot.key\-names\fP,
+\fBkey\-bits\fP, and \fBkey\-days\fP\&. A directory with keys of the per\-machine layout
 (\fB*/secureboot/PK.key\fP) is refused. \fBsync\-vault\fP merges the directory into the vault root.
 .SS Moving a machine to the shared keys
 .INDENT 0.0
@@ -594,7 +601,7 @@ the KEK, checks that every earlier db entry is still present, and prints PK, KEK
 Files are created with umask 077. A failed write reports whether the firmware is in Setup Mode and
 the size of each variable.
 .sp
-The KEK has the Microsoft KEK certificates from \fBsecure_boot.extra_kek\fP (each with a pinned
+The KEK has the Microsoft KEK certificates from \fBsecure\-boot.extra\-kek\fP (each with a pinned
 SHA\-256) and the shared KEK. dbx is not changed. After a reset, type the LUKS passphrase once and
 enrol the TPM again (PCR 7 changes).
 .sp
@@ -613,8 +620,8 @@ tatsh\-rescue secureboot append\-kek /path/to/PK.key \-\-apply
 .sp
 The Microsoft KEK CA 2011 expired in June 2026, and Microsoft signs new db and dbx updates with the
 Microsoft KEK 2K CA 2023. On a machine that keeps its own PK, this command appends the certificate
-named by \fBsecure_boot.append_kek\fP (\fBmicrosoft\-2023\fP, or \fB\-\-certificate\fP) from
-\fBsecure_boot.extra_kek\fP to KEK. The update is signed with the private key of the enrolled PK, and
+named by \fBsecure\-boot.append\-kek\fP (\fBmicrosoft\-2023\fP, or \fB\-\-certificate\fP) from
+\fBsecure\-boot.extra\-kek\fP to KEK. The update is signed with the private key of the enrolled PK, and
 the existing KEK entries are not changed. The machine must be in User Mode, PK must have exactly
 one certificate, and the key must match it. Without \fB\-\-apply\fP, the signed update is built and
 discarded. When KEK already includes the certificate, the command stops without a change. After a
@@ -644,7 +651,29 @@ memtest86+. Secure Boot works on every machine whose db has the recovery certifi
 differs from a normal boot and the TPM does not unseal volumes. Unlock volumes with their
 passphrases.
 .sp
-With \fBimage.autologin\fP set, \fBimage.autologin_user\fP is logged in on \fBimage.autologin_tty\fP\&.
+With \fBimage.autologin\fP set, \fBimage.autologin\-user\fP is logged in on \fBimage.autologin\-tty\fP\&.
+.SS Files in /root
+.sp
+\fBimage.add\-dir\fP and \fBimage.add\-file\fP are lists of glob patterns (a leading \fB~\fP is expanded)
+for directories and files to copy into \fB/root\fP:
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+[image]
+add\-dir = [\(dq~/notes\(dq, \(dq~/scripts/rescue\-*\(dq]
+add\-file = [\(dq~/todo.txt\(dq, \(dq~/.config/tatsh\-rescue/*.txt\(dq]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Each match becomes \fB/root/<name>\fP\&. Directories are copied in full, with symbolic links retained
+as links. The build stops when a pattern does not match anything, when a match is the wrong kind,
+or when two matches have the same name. A name with a backslash or a newline is refused. The image
+has the copies in \fB/usr/share/tatsh\-rescue/root\fP, and systemd\-tmpfiles copies them into \fB/root\fP
+at each boot. Changes to the copies in \fB/root\fP last until the next shutdown.
+.sp
+The root image on the drive is not encrypted. Put secrets in the vault, not in \fB/root\fP\&.
 .SS Loading the vault at login
 .sp
 The first interactive root login of each boot runs \fBtatsh\-rescue rescue login\fP\&. It reports
@@ -657,7 +686,7 @@ then:
 .IP \(bu 2
 Wi\-Fi profiles with a stored password go to NetworkManager in memory.
 .IP \(bu 2
-The SSH keys listed in \fBimage.ssh_keys\fP are copied from \fBimage.vault_ssh_dir\fP in the vault to
+The SSH keys listed in \fBimage.ssh\-keys\fP are copied from \fBimage.vault\-ssh\-dir\fP in the vault to
 \fB/root/.ssh\fP and added to an \fBssh\-agent\fP in the login shell.
 .IP \(bu 2
 A \fBknown_hosts\fP file is built from the SSH host keys of every machine in the vault.
@@ -678,7 +707,7 @@ tatsh\-rescue rescue vault close
 .UNINDENT
 .UNINDENT
 .sp
-\fBrescue vault open\fP mounts the vault read\-write at \fBimage.vault_mount\fP (\fB/vault\fP) and
+\fBrescue vault open\fP mounts the vault read\-write at \fBimage.vault\-mount\fP (\fB/vault\fP) and
 creates \fBlogs/\fP in it for notes and logs that need to persist.
 .SS Shell
 .sp
@@ -699,7 +728,7 @@ files = [\(dq~/.config/tatsh\-rescue/functions.bash\(dq]
 .UNINDENT
 .SS DNS
 .sp
-The rescue system uses systemd\-resolved. With \fBimage.dig_fallback\fP set, \fBdig\fP translates the
+The rescue system uses systemd\-resolved. With \fBimage.dig\-fallback\fP set, \fBdig\fP translates the
 common arguments (\fB+short\fP, \fB\-t\fP, \fB\-x\fP, \fB+search\fP) to \fBresolvectl query\fP and explains
 the arguments it cannot translate (\fB@server\fP, \fB+trace\fP, zone transfers) with exit status 2.
 Every name is queried. A name that fails to resolve gives exit status 9. With
@@ -737,12 +766,12 @@ runs \fBtatsh\-rescue rescue selftest\fP inside the rescue system. It runs as yo
 .TP
 .B \fBqemu\fP (the default)
 A q35 machine with SMM and OVMF with Secure Boot. The OVMF code and its empty variable store
-come from the QEMU firmware descriptors in \fBvm.qemu.firmware_descriptors\fP (the first raw
+come from the QEMU firmware descriptors in \fBvm.qemu.firmware\-descriptors\fP (the first raw
 x86\-64 descriptor with \fBsecure\-boot\fP and \fBrequires\-smm\fP and without \fBenrolled\-keys\fP), or
-from \fBvm.qemu.firmware_code\fP and \fBvm.qemu.firmware_vars\fP\&. A copy of the variable store in
-\fBvm.qemu.machine_dir\fP gets this machine\(aqs PK, KEK, db, and dbx (written with virt\-firmware)
+from \fBvm.qemu.firmware\-code\fP and \fBvm.qemu.firmware\-vars\fP\&. A copy of the variable store in
+\fBvm.qemu.machine\-dir\fP gets this machine\(aqs PK, KEK, db, and dbx (written with virt\-firmware)
 and Secure Boot on. QEMU runs in the background. The command types on the console through the
-QMP socket in \fBvm.qemu.machine_dir\fP\&. KVM is used when your user can read and write \fB/dev/kvm\fP
+QMP socket in \fBvm.qemu.machine\-dir\fP\&. KVM is used when your user can read and write \fB/dev/kvm\fP
 (add your user to the \fBkvm\fP group). Otherwise the machine is emulated and slow.
 \fBvm.qemu.accelerator\fP sets \fBkvm\fP or \fBtcg\fP\&.
 .TP
@@ -752,7 +781,7 @@ descriptor that points at the disk.
 .UNINDENT
 .SS Test image
 .sp
-The test image (\fBvm.test_image\fP) is a sparse file of \fBvm.test_image_size\fP bytes that stands in
+The test image (\fBvm.test\-image\fP) is a sparse file of \fBvm.test\-image\-size\fP bytes that stands in
 for a USB drive. \fBwrite\fP, \fBsync\-vault\fP, and \fBupdate\fP take \fB\-\-image\fP to attach it as a loop
 device and use it in place of a drive. Test a full run before writing a USB drive:
 .INDENT 0.0
@@ -778,16 +807,18 @@ The self\-test checks:
 .IP \(bu 2
 Secure Boot is on and dm\-verity verifies the root file system.
 .IP \(bu 2
-The root is an overlay and, with \fBimage.esp_read_only\fP, the EFI system partition is mounted
+The root is an overlay and, with \fBimage.esp\-read\-only\fP, the EFI system partition is mounted
 read\-only.
 .IP \(bu 2
 No systemd unit failed and the host name is \fBimage.hostname\fP\&.
 .IP \(bu 2
-The services in \fBimage.enable_services\fP run and those in \fBimage.disable_services\fP do not.
+The services in \fBimage.enable\-services\fP run and those in \fBimage.disable\-services\fP do not.
 .IP \(bu 2
-SSH host keys exist (with \fBimage.generate_ssh_host_keys\fP).
+SSH host keys exist (with \fBimage.generate\-ssh\-host\-keys\fP).
 .IP \(bu 2
-Every command in \fBimage.selftest_commands\fP is installed.
+Every command in \fBimage.selftest\-commands\fP is installed.
+.IP \(bu 2
+Every directory and file from \fBimage.add\-dir\fP and \fBimage.add\-file\fP is in \fB/root\fP\&.
 .UNINDENT
 .sp
 The command lists failures and exits with status 1 when any check fails.
@@ -800,7 +831,7 @@ until it is unplugged.
 .IP 2. 3
 The machine (\fBvm.name\fP) is prepared: created when missing (VirtualBox), given this machine\(aqs
 Secure Boot variables, and pointed at the drive (by its \fB/dev/disk/by\-id\fP link) or the test
-image. A running machine is refused. Its first serial port writes to \fBvm.serial_log\fP\&.
+image. A running machine is refused. Its first serial port writes to \fBvm.serial\-log\fP\&.
 .IP 3. 3
 In VirtualBox, the disk is a VMDK descriptor (mode 0600), rewritten only when its target
 changes, and USB and boot devices other than the disk are turned off.
@@ -814,7 +845,7 @@ The machine is powered off, unless \fB\-\-keep\-running\fP is given.
 .UNINDENT
 .sp
 \fB\-\-backend\fP, \fB\-\-memory\fP, \fB\-\-cpus\fP, \fB\-\-hidden\fP, and \fB\-\-name\fP change the machine for one
-run. \fBvm.boot_timeout\fP and \fBvm.test_timeout\fP limit the time the command waits. Every
+run. \fBvm.boot\-timeout\fP and \fBvm.test\-timeout\fP limit the time the command waits. Every
 \fBVBoxManage\fP call, starting QEMU, and stopping QEMU have time limits.
 .SH DESIGN
 .SS One program on both sides
@@ -849,7 +880,7 @@ exceptions show their traceback.
 .INDENT 0.0
 .IP \(bu 2
 The stage3 list and archive are verified against the Gentoo release key fingerprint
-(\fBbuild.release_key_fingerprint\fP) in a temporary GnuPG home.
+(\fBbuild.release\-key\-fingerprint\fP) in a temporary GnuPG home.
 .IP \(bu 2
 The root file system is a SquashFS image protected by dm\-verity. The root hash is on the
 kernel command line inside the signed unified kernel image, and the partition UUIDs are derived
@@ -858,7 +889,7 @@ from it.
 systemd\-boot, the unified kernel image, and memtest86+ are signed with the recovery key only.
 .IP \(bu 2
 Before hashing, the image is checked for paths that must not be present
-(\fBimage.root_forbidden\fP) and for dangling symbolic links.
+(\fBimage.root\-forbidden\fP) and for dangling symbolic links.
 .IP \(bu 2
 The Microsoft KEK certificates and the Intel ME archives must match pinned SHA\-256 values.
 .UNINDENT
@@ -1270,7 +1301,7 @@ Write the signed update to the key exchange key.
 .INDENT 0.0
 .TP
 .B \-\-certificate <certificate>
-Name of the certificate in secure_boot.extra_kek (default is secure_boot.append_kek).
+Name of the certificate in secure\-boot.extra\-kek (default is secure\-boot.append\-kek).
 .UNINDENT
 .INDENT 0.0
 .TP
@@ -1450,7 +1481,7 @@ Copy into the vault. Otherwise only list what would be copied.
 .INDENT 0.0
 .TP
 .B \-\-host\-files\-dir <host_files_dir>
-Directory saved under <host>/stuff (sync\-vault.host_files_vault_dir) in the vault.
+Directory saved under <host>/stuff (sync\-vault.host\-files\-vault\-dir) in the vault.
 .UNINDENT
 .INDENT 0.0
 .TP
@@ -1601,7 +1632,7 @@ Optional argument
 Store the vault passphrase in the keyring.
 .sp
 The passphrase is prompted for twice and is not echoed. \fBvault mount\fP uses it with
-\fB\-\-keyring\fP or when \fBdrives.passphrase_from_keyring\fP is set.
+\fB\-\-keyring\fP or when \fBdrives.passphrase\-from\-keyring\fP is set.
 .sp
 Usage
 .INDENT 0.0

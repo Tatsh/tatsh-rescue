@@ -129,4 +129,4 @@ async def test_create_key_not_loaded(mocker: MockerFixture, settings: Settings,
     settings.sync_vault.shared_dir.mkdir()
     _keygen(mocker)
     await create_key(settings)
-    assert 'id_rescue is not in image.ssh_keys' in caplog.text
+    assert 'id_rescue is not in image.ssh-keys' in caplog.text

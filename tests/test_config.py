@@ -1,13 +1,18 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
-from tatsh_rescue.config import SYSTEM_STATE_DIR, ConfigError, Settings, load_settings
-
-if TYPE_CHECKING:
-    from pathlib import Path
+from tatsh_rescue.config import (
+    SYSTEM_STATE_DIR,
+    ConfigError,
+    MEIArchive,
+    MEIFile,
+    MEISettings,
+    Settings,
+    load_settings,
+)
 
 
 def test_defaults_without_file() -> None:
@@ -39,6 +44,42 @@ def test_explicit_file(tmp_path: Path) -> None:
     assert load_settings(path).image.hostname == 'other'
 
 
+def test_hyphenated_keys(tmp_path: Path) -> None:
+    path = tmp_path / 'other.toml'
+    path.write_text(
+        '[secure-boot]\nappend-kek = "other"\n[image]\nadd-dir = ["~/notes*"]\n'
+        '[image.bash]\nset-options = ["vi"]\n[image.bash.aliases]\ngrep-non-ascii = "grep -P x"\n',
+        encoding='utf-8')
+    settings = load_settings(path)
+    assert settings.image.add_dir == (Path.home() / 'notes*',)
+    assert settings.secure_boot.append_kek == 'other'
+    assert settings.image.bash.set_options == ('vi',)
+    assert settings.image.bash.aliases == {'grep-non-ascii': 'grep -P x'}
+    dumped = settings.model_dump(mode='json')
+    assert dumped['secure-boot']['append-kek'] == 'other'
+    assert dumped['image']['bash']['aliases'] == {'grep-non-ascii': 'grep -P x'}
+
+
+def test_settings_json_round_trip(settings: Settings, tmp_path: Path) -> None:
+    settings = settings.updated('image',
+                                add_dir=(tmp_path / 'notes*',),
+                                add_file=(tmp_path / '*.txt',),
+                                autologin_tty='tty2')
+    settings = settings.updated('sync_vault', host_files_vault_dir='files')
+    archive = MEIArchive(description='Tools',
+                         files=(MEIFile(executable=True, source='a', target='b'),),
+                         name='tools.rar',
+                         sha256='0' * 64,
+                         target='tools')
+    settings = settings.model_copy(
+        update={'mei': MEISettings(archives=(archive,), directory=tmp_path / 'mei')})
+    dumped = settings.model_dump(mode='json')
+    assert dumped['image']['add-dir'] == [str(tmp_path / 'notes*')]
+    assert dumped['sync-vault']['host-files-vault-dir'] == 'files'
+    assert not [key for key in dumped['image'] if '_' in key]
+    assert Settings.model_validate_json(settings.model_dump_json()) == settings
+
+
 def test_explicit_file_missing(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match='does not exist'):
         load_settings(tmp_path / 'missing.toml')
@@ -50,8 +91,10 @@ def test_invalid_toml(isolated_config: Path) -> None:
         load_settings()
 
 
-@pytest.mark.parametrize('text',
-                         ['unknown_key = 1\n', '[vm]\ncpus = 0\n', '[image]\nunknown = 1\n'])
+@pytest.mark.parametrize('text', [
+    'unknown_key = 1\n', '[vm]\ncpus = 0\n', '[image]\nunknown = 1\n',
+    '[image]\nadd-file = ["notes/*.txt"]\n'
+])
 def test_invalid_values(isolated_config: Path, text: str) -> None:
     isolated_config.write_text(text, encoding='utf-8')
     with pytest.raises(ConfigError, match='Invalid settings'):

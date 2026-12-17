@@ -703,7 +703,7 @@ async def _append_kek(settings: Settings, pk_key: Path, name: str, *, apply: boo
     if (cert := next(
         (c for c in settings.secure_boot.extra_kek if (c.name or Path(c.file).stem) == name),
             None)) is None:
-        msg = f'No certificate named {name} in secure_boot.extra_kek.'
+        msg = f'No certificate named {name} in secure-boot.extra-kek.'
         raise SecureBootError(msg)
     der = await read_data(settings, f'secureboot/{cert.file}')
     if hashlib.sha256(der).hexdigest() != cert.sha256:

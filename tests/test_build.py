@@ -15,6 +15,7 @@ from tatsh_rescue.build import (
     check_tools,
     chroot_mounts,
     download,
+    find_root_additions,
     in_chroot,
     read_bash_scripts,
     read_manifest,
@@ -97,7 +98,57 @@ async def test_build_from_new_stage3(build_system: FakeBuildSystem,
     assert '  root.squashfs\n' in sums
     assert '  esp/EFI/BOOT/BOOTX64.EFI\n' in sums
     assert not (out / 'squashfs-exclude').exists()
+    assert not (root / 'usr/lib/tmpfiles.d/tatsh-rescue-root.conf').exists()
+    assert not (root / 'usr/share/tatsh-rescue/root').exists()
     assert await read_manifest(settings) == manifest
+
+
+async def test_build_root_additions(build_system: FakeBuildSystem, niquests_mock: MockRouter,
+                                    tmp_path: Path) -> None:
+    home = tmp_path / 'home'
+    (home / 'notes').mkdir(parents=True)
+    (home / 'notes/todo.txt').write_text('fix it\n')
+    (home / 'notes/link').symlink_to('todo.txt')
+    (home / 'a 100%.txt').write_text('a\n')
+    (home / 'b.txt').write_text('b\n')
+    (home / 'ln.txt').symlink_to('b.txt')
+    (home / 'run.sh').write_text('#!/bin/sh\n')
+    (home / 'run.sh').chmod(0o755)
+    settings = build_system.settings.updated('image',
+                                             add_dir=(home / 'not*',),
+                                             add_file=(home / '*.txt', home / 'run.sh'))
+    build_system.settings = settings
+    root = settings.build.chroot
+    staging = root / 'usr/share/tatsh-rescue/root'
+    (staging / 'stale').mkdir(parents=True)
+    await _build(settings, niquests_mock)
+    assert sorted(
+        p.name for p in staging.iterdir()) == ['a 100%.txt', 'b.txt', 'ln.txt', 'notes', 'run.sh']
+    assert (staging / 'notes/todo.txt').read_text() == 'fix it\n'
+    assert (staging / 'notes/link').readlink() == Path('todo.txt')
+    assert not (staging / 'ln.txt').is_symlink()
+    assert (staging / 'ln.txt').read_text() == 'b\n'
+    assert (staging / 'run.sh').stat().st_mode & 0o777 == 0o755
+    assert (root / 'usr/lib/tmpfiles.d/tatsh-rescue-root.conf').read_text().splitlines() == [
+        'C "/root/notes" - - - - /usr/share/tatsh-rescue/root/notes',
+        'C "/root/a 100%%.txt" - - - - /usr/share/tatsh-rescue/root/a 100%%.txt',
+        'C "/root/b.txt" - - - - /usr/share/tatsh-rescue/root/b.txt',
+        'C "/root/ln.txt" - - - - /usr/share/tatsh-rescue/root/ln.txt',
+        'C "/root/run.sh" - - - - /usr/share/tatsh-rescue/root/run.sh'
+    ]
+
+
+async def test_build_root_additions_cleared(build_system: FakeBuildSystem,
+                                            niquests_mock: MockRouter) -> None:
+    root = build_system.settings.build.chroot
+    staging = root / 'usr/share/tatsh-rescue/root'
+    (staging / 'stale').mkdir(parents=True)
+    conf = root / 'usr/lib/tmpfiles.d/tatsh-rescue-root.conf'
+    conf.parent.mkdir(parents=True, exist_ok=True)
+    conf.write_text('C "/root/stale" - - - - /usr/share/tatsh-rescue/root/stale\n')
+    await _build(build_system.settings, niquests_mock)
+    assert not staging.exists()
+    assert not conf.exists()
 
 
 async def test_build_existing_chroot_with_mei(build_system: FakeBuildSystem,
@@ -108,8 +159,9 @@ async def test_build_existing_chroot_with_mei(build_system: FakeBuildSystem,
     (build_system.settings.build.chroot / 'boot/memtest86plus/memtest.efi64').unlink()
     build_system.settings.known_hosts.path.unlink()
     mei_dir = tmp_path / 'mei'
-    mei_dir.mkdir()
-    (mei_dir / 'tools.rar').write_bytes(b'rar')
+    nested = mei_dir / 'forum/2026'
+    nested.mkdir(parents=True)
+    (nested / 'tools.rar').write_bytes(b'rar')
     archive = MEIArchive(description='Tools 1.0',
                          files=(MEIFile(executable=True, source='Tools/run',
                                         target='LINUX64/run'),),
@@ -129,6 +181,7 @@ async def test_build_existing_chroot_with_mei(build_system: FakeBuildSystem,
     assert 'does not have preset SSH host keys' in caplog.text
     assert 'does not get a memtest entry' in caplog.text
     assert not any(c[0] == 'tar' for c in build_system.calls)
+    assert [c[-1] for c in build_system.calls if c[0] == '7z'] == [str(nested / 'tools.rar')]
 
 
 async def test_build_options_off(build_system: FakeBuildSystem, niquests_mock: MockRouter) -> None:
@@ -186,19 +239,30 @@ async def test_rehearse_build_new_chroot(build_system: FakeBuildSystem,
 async def test_rehearse_build_existing_chroot(build_system: FakeBuildSystem,
                                               niquests_mock: MockRouter, tmp_path: Path) -> None:
     _with_marker(build_system)
+    tools = tmp_path / 'downloads/forum/tools.rar'
+    tools.parent.mkdir(parents=True)
+    tools.write_bytes(b'rar')
+    archive = MEIArchive(description='Tools',
+                         files=(),
+                         name='tools.rar',
+                         sha256=hashlib.sha256(b'rar').hexdigest(),
+                         target='tools')
     settings = build_system.settings.model_copy(
         update={
             'mei':
-                MEISettings(archives=(), directory=tmp_path),
+                MEISettings(archives=(archive,), directory=tmp_path / 'downloads'),
             'portage':
                 PortageSettings(
                     repositories=(Repository(name='extra', sync_uri='https://example.com/x.git'),))
         })
+    settings = settings.updated('image', add_file=(tools,))
     build_system.settings = settings
     steps = await _rehearse(settings, niquests_mock)
     assert steps[0] == 'Update the existing chroot (stage3-amd64-systemd-20261201T000000Z.tar.xz).'
     assert steps[1].endswith(', then sync extra.')
-    assert steps[3].endswith(f', with the Intel ME tools from {tmp_path}.')
+    assert steps[3].endswith(
+        f', with the Intel ME tools from {tools}, and add {tools} to the image for copying into '
+        '/root at boot.')
 
 
 async def test_rehearse_build_fresh(build_system: FakeBuildSystem, niquests_mock: MockRouter,
@@ -377,29 +441,82 @@ async def test_read_bash_scripts(settings: Settings, tmp_path: Path) -> None:
         await read_bash_scripts(settings)
 
 
+async def test_find_root_additions(settings: Settings, tmp_path: Path) -> None:
+    assert await find_root_additions(settings) == ()
+    home = tmp_path / 'home'
+    (home / 'b-dir').mkdir(parents=True)
+    (home / 'a-dir').mkdir()
+    (home / 'file.txt').write_text('')
+    (home / 'other/file.txt').parent.mkdir()
+    (home / 'other/file.txt').write_text('')
+    ok = settings.updated('image',
+                          add_dir=(home / '*-dir',),
+                          add_file=(home / 'file.txt', home / 'f*.txt'))
+    assert await find_root_additions(ok) == (home / 'a-dir', home / 'b-dir', home / 'file.txt')
+
+
+@pytest.mark.parametrize(
+    ('key', 'patterns', 'message'),
+    [('add_dir', ('missing*',), r'`.*missing\*` does not match anything\.'),
+     ('add_dir', ('file.txt',), r'file\.txt` \(from .*\) is not a directory\.'),
+     ('add_file', ('a-dir',), r'a-dir` \(from .*\) is not a file\.'),
+     ('add_file', ('file.txt', 'other/file.txt'),
+      r'file\.txt` and .*other/file\.txt` would both be /root/file\.txt\.'),
+     ('add_file', ('back*',), r'The name of `.*back\\slash` has a backslash or a newline\.')])
+async def test_find_root_additions_errors(settings: Settings, tmp_path: Path, key: str,
+                                          patterns: tuple[str, ...], message: str) -> None:
+    (tmp_path / 'a-dir').mkdir()
+    (tmp_path / 'other').mkdir()
+    for name in ('file.txt', 'other/file.txt', 'back\\slash'):
+        (tmp_path / name).write_text('')
+    with pytest.raises(BuildError, match=message):
+        await find_root_additions(
+            settings.updated('image', **{key: tuple(tmp_path / p for p in patterns)}))
+
+
 async def test_check_mei_archives_needs_7z(mocker: MockerFixture, settings: Settings,
                                            tmp_path: Path) -> None:
     mocker.patch('tatsh_rescue.build.shutil.which', return_value=None)
-    settings = settings.model_copy(update={'mei': MEISettings(directory=tmp_path)})
+    archive = MEIArchive(description='Tools',
+                         files=(),
+                         name='tools.rar',
+                         sha256='0' * 64,
+                         target='tools')
+    settings = settings.model_copy(
+        update={'mei': MEISettings(archives=(archive,), directory=tmp_path)})
     with pytest.raises(BuildError, match='Missing programs: 7z'):
         await check_mei_archives(settings)
 
 
-async def test_check_mei_archives(settings: Settings, tmp_path: Path) -> None:
-    await check_mei_archives(settings)
+async def test_check_mei_archives(mocker: MockerFixture, settings: Settings,
+                                  tmp_path: Path) -> None:
+    which = mocker.patch('tatsh_rescue.build.shutil.which', return_value=None)
+    assert await check_mei_archives(settings) == {}
+    which.return_value = '/usr/bin/7z'
     archive = MEIArchive(description='Tools',
                          files=(),
                          name='tools.rar',
                          sha256=hashlib.sha256(b'rar').hexdigest(),
                          target='tools')
+    downloads = tmp_path / 'downloads'
     settings = settings.model_copy(
-        update={'mei': MEISettings(archives=(archive,), directory=tmp_path)})
-    await check_mei_archives(settings.model_copy(update={'mei': MEISettings()}))
-    with pytest.raises(BuildError, match='Missing'):
+        update={'mei': MEISettings(archives=(archive,), directory=downloads)})
+    with pytest.raises(BuildError, match=r'`tools\.rar` is not under .*downloads`'):
         await check_mei_archives(settings)
-    (tmp_path / 'tools.rar').write_bytes(b'not the archive')
-    with pytest.raises(BuildError, match='is not the pinned'):
+    (downloads / 'a/a0/tools.rar').mkdir(parents=True)
+    (downloads / 'a/tools.rar').write_bytes(b'not the archive')
+    (downloads / 'a/other.rar').write_bytes(b'rar')
+    (downloads / 'a/b').mkdir()
+    (downloads / 'a/b/tools.rar').write_bytes(b'also not')
+    with pytest.raises(BuildError,
+                       match=(r'No copy of `tools\.rar` has the pinned SHA-256 '
+                              r'.*a/b/tools\.rar` is .*; .*a/tools\.rar` is ')):
         await check_mei_archives(settings)
+    (downloads / 'b/c').mkdir(parents=True)
+    (downloads / 'b/c/tools.rar').write_bytes(b'rar')
+    (downloads / 'z').mkdir()
+    (downloads / 'z/tools.rar').write_bytes(b'rar')
+    assert await check_mei_archives(settings) == {'tools.rar': downloads / 'b/c/tools.rar'}
 
 
 async def test_read_manifest_missing(settings: Settings) -> None:

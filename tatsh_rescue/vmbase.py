@@ -73,7 +73,7 @@ class VMBackend(ABC):
         """
         Start the prepared test machine.
 
-        Its first serial port writes to ``vm.serial_log``. It has a window unless ``vm.hidden`` is
+        Its first serial port writes to ``vm.serial-log``. It has a window unless ``vm.hidden`` is
         set.
         """
 

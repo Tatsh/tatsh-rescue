@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 import shlex
 
@@ -17,9 +18,21 @@ if TYPE_CHECKING:
         SSHHost,
     )
 
-__all__ = ('LOGIN_HOOK', 'autologin_dropin', 'bashrc', 'dig_wrapper', 'dracut_conf',
-           'esp_read_only_dropin', 'loader_conf', 'make_conf', 'memtest_entry', 'package_file',
-           'repos_conf', 'ssh_config', 'ssh_keygen_unit', 'sysctl_conf')
+__all__ = ('LOGIN_HOOK', 'ROOT_ADDITIONS_DIR', 'ROOT_HOME', 'autologin_dropin', 'bashrc',
+           'dig_wrapper', 'dracut_conf', 'esp_read_only_dropin', 'loader_conf', 'make_conf',
+           'memtest_entry', 'package_file', 'repos_conf', 'root_additions_tmpfiles', 'ssh_config',
+           'ssh_keygen_unit', 'sysctl_conf')
+
+ROOT_ADDITIONS_DIR = PurePosixPath('/usr/share/tatsh-rescue/root')
+"""Directory of the rescue system with the files and directories copied into ``/root`` at boot.
+
+:meta hide-value:
+"""
+ROOT_HOME = PurePosixPath('/root')
+"""Home directory of the root user in the rescue system.
+
+:meta hide-value:
+"""
 
 LOGIN_HOOK = """# Offer to load the vault on the first interactive root login of each boot.
 case $- in
@@ -228,6 +241,34 @@ def esp_read_only_dropin(image: ImageSettings) -> str | None:
     if not image.esp_read_only:
         return None
     return '[Mount]\nOptions=ro,nosuid,nodev,noexec,nosymfollow,fmask=0177,dmask=0077\n'
+
+
+def _tmpfiles_specifiers(path: PurePosixPath) -> str:
+    return str(path).replace('%', '%%')
+
+
+def _tmpfiles_path(path: PurePosixPath) -> str:
+    escaped = _tmpfiles_specifiers(path).replace('\\', '\\\\').replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def root_additions_tmpfiles(names: Iterable[str]) -> str | None:
+    """
+    Write the ``tmpfiles.d`` rules that copy the added files and directories into ``/root``.
+
+    Parameters
+    ----------
+    names : Iterable[str]
+        Names in :py:data:`ROOT_ADDITIONS_DIR`.
+
+    Returns
+    -------
+    str | None
+        File contents, or :py:data:`None` when ``names`` is empty.
+    """
+    # The argument field is the rest of the line, and only specifiers are expanded in it.
+    return ''.join(f'C {_tmpfiles_path(ROOT_HOME / name)} - - - - '
+                   f'{_tmpfiles_specifiers(ROOT_ADDITIONS_DIR / name)}\n' for name in names) or None
 
 
 def ssh_config(hosts: Iterable[SSHHost]) -> str | None:
