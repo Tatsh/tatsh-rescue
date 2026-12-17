@@ -7,8 +7,8 @@ from typing import Annotated, Literal, NotRequired, TypeAlias, TypedDict
 
 from pydantic import AfterValidator
 
-__all__ = ('ExpandedPath', 'FailurePhase', 'LsblkDevice', 'LsblkOutput', 'ResetPhase',
-           'SettingsSection')
+__all__ = ('AppendPhase', 'ExpandedPath', 'FailurePhase', 'LsblkDevice', 'LsblkOutput',
+           'ResetPhase', 'SettingsSection')
 
 ExpandedPath: TypeAlias = Annotated[Path, AfterValidator(Path.expanduser)]
 """
@@ -19,6 +19,12 @@ Path with a leading ``~`` expanded to the home directory of the user who loads t
 FailurePhase: TypeAlias = Literal['append', 'keys', 'restore']
 """
 Step of a Secure Boot variable write that failed.
+
+:meta hide-value:
+"""
+AppendPhase: TypeAlias = Literal['done', 'present', 'rehearsed']
+"""
+Outcome of appending a certificate to the key exchange key.
 
 :meta hide-value:
 """

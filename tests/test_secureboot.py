@@ -6,10 +6,12 @@ import uuid
 
 import pytest
 
+from tatsh_rescue.data import read_data
 from tatsh_rescue.secureboot import (
     EFI_GLOBAL_VARIABLE,
     X509_SIGNATURE,
     SecureBootError,
+    append_kek,
     enrolled_fingerprints,
     find_private_keys,
     generate_keys,
@@ -363,3 +365,79 @@ async def test_find_private_keys(settings: Settings, firmware: FakeFirmware, tmp
     assert by_name['encrypted.key'].enrolled == ()
     assert by_name['unrelated.key'].enrolled == ()
     assert by_name['unrelated.key'].fingerprint is not None
+
+
+async def _ms_2023(settings: Settings) -> bytes:
+    return await read_data(settings, 'secureboot/ms-kek-2k-ca-2023.der')
+
+
+def _own_pk(firmware: FakeFirmware, tmp_path: Path, key_text: str = 'KEY:own pk') -> Path:
+    firmware.set('SetupMode', b'\0')
+    firmware.set('PK', signature_list(OWNER, b'DER:own pk'))
+    firmware.set('KEK', signature_list(OWNER, b'DER:own kek'))
+    key = tmp_path / 'PK.key'
+    key.write_text(key_text, encoding='utf-8')
+    return key
+
+
+@pytest.mark.parametrize('apply', [True, False])
+async def test_append_kek(settings: Settings, firmware: FakeFirmware, tmp_path: Path, *,
+                          apply: bool) -> None:
+    key = _own_pk(firmware, tmp_path)
+    before = firmware.read('KEK')
+    result = await append_kek(settings, key, apply=apply)
+    ms_2023 = await _ms_2023(settings)
+    assert result.phase == ('done' if apply else 'rehearsed')
+    assert result.before == len(before) + 4
+    assert firmware.read('KEK').startswith(before)
+    assert (ms_2023 in firmware.read('KEK')) is apply
+    assert (result.after == len(before) + 4 + len(signature_list('0' * 32, ms_2023))) is apply
+    assert any(c[:3] == ('sign-efi-sig-list', '-a', '-k') for c in firmware.calls)
+    assert any(c[0] == 'chattr' for c in firmware.calls) is apply
+
+
+async def test_append_kek_already_present(settings: Settings, firmware: FakeFirmware,
+                                          tmp_path: Path) -> None:
+    key = _own_pk(firmware, tmp_path)
+    firmware.set('KEK', firmware.read('KEK') + signature_list(OWNER, await _ms_2023(settings)))
+    result = await append_kek(settings, key, 'microsoft-2023', apply=True)
+    assert result.phase == 'present'
+    assert not any(c[0] == 'sign-efi-sig-list' for c in firmware.calls)
+
+
+@pytest.mark.parametrize(('change', 'message'), [
+    ('unknown', 'No certificate named other'),
+    ('pin', 'does not match its pinned SHA-256'),
+    ('no-kek', 'not booted in UEFI mode'),
+    ('setup', 'in Setup Mode'),
+    ('two-pk', 'exactly one certificate'),
+    ('not-pem', 'is not a PEM private key'),
+    ('other-key', 'is not the private key of the enrolled PK'),
+    ('not-written', 'does not include microsoft-2023 after the write'),
+])
+async def test_append_kek_errors(settings: Settings, firmware: FakeFirmware, tmp_path: Path,
+                                 change: str, message: str) -> None:
+    key = _own_pk(firmware, tmp_path)
+    name = None
+    match change:
+        case 'unknown':
+            name = 'other'
+        case 'pin':
+            pins = tuple(
+                c.model_copy(update={'sha256': '0' * 64}) for c in settings.secure_boot.extra_kek)
+            settings = settings.model_copy(
+                update={'secure_boot': settings.secure_boot.model_copy(update={'extra_kek': pins})})
+        case 'no-kek':
+            firmware.set('KEK', None)
+        case 'setup':
+            firmware.set('SetupMode', b'\1')
+        case 'two-pk':
+            firmware.set('PK', firmware.read('PK') + signature_list(OWNER, b'DER:second'))
+        case 'not-pem':
+            key.write_text('PK.auth blob', encoding='utf-8')
+        case 'other-key':
+            key.write_text('KEY:someone else', encoding='utf-8')
+        case _:
+            firmware.ignore_write = frozenset({'KEK'})
+    with pytest.raises(SecureBootError, match=message):
+        await append_kek(settings, key, name, apply=True)

@@ -24,12 +24,12 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
 
     from .config import Settings
-    from .typing import FailurePhase, ResetPhase
+    from .typing import AppendPhase, FailurePhase, ResetPhase
 
-__all__ = ('EFI_GLOBAL_VARIABLE', 'X509_SIGNATURE', 'KeyCheck', 'PrivateKeyMatch',
-           'SecureBootError', 'SignatureEntry', 'certificate_der', 'enrolled_fingerprints',
-           'find_private_keys', 'generate_keys', 'public_key_fingerprint', 'read_variable', 'reset',
-           'setup_mode', 'signature_entries', 'signature_list')
+__all__ = ('EFI_GLOBAL_VARIABLE', 'X509_SIGNATURE', 'KEKAppend', 'KeyCheck', 'PrivateKeyMatch',
+           'SecureBootError', 'SignatureEntry', 'append_kek', 'certificate_der',
+           'enrolled_fingerprints', 'find_private_keys', 'generate_keys', 'public_key_fingerprint',
+           'read_variable', 'reset', 'setup_mode', 'signature_entries', 'signature_list')
 
 log = logging.getLogger(__name__)
 
@@ -642,6 +642,132 @@ async def _reset(settings: Settings, vault: Path, host: str, *, apply: bool) -> 
         for var in ('PK', 'KEK', 'db'):
             await run('efi-readvar', '-v', var, interactive=True)
         return 'done'
+
+
+class KEKAppend(NamedTuple):
+    """Result of :py:func:`append_kek`."""
+
+    after: int | None
+    """Size of the ``KEK`` variable file after the write, or :py:data:`None` without a write."""
+    before: int
+    """Size of the ``KEK`` variable file before."""
+    phase: AppendPhase
+    """``present`` when the certificate was already enrolled, ``rehearsed`` without ``apply``, and
+    ``done`` after the write."""
+
+
+async def append_kek(settings: Settings,
+                     pk_key: Path,
+                     name: str | None = None,
+                     *,
+                     apply: bool = False) -> KEKAppend:
+    """
+    Append a pinned certificate to the key exchange key, signed with this machine's own PK.
+
+    The existing entries of the key exchange key are not changed. The machine must be in User Mode,
+    and ``pk_key`` must be the private key of the single certificate in PK. Changing the key
+    exchange key changes PCR 7. Must run as root.
+
+    Parameters
+    ----------
+    settings : Settings
+        Settings with the certificates and the EFI variables directory.
+    pk_key : Path
+        PEM private key of the enrolled PK.
+    name : str | None
+        Name of the certificate in
+        :py:attr:`~tatsh_rescue.config.SecureBootSettings.extra_kek` (default is
+        :py:attr:`~tatsh_rescue.config.SecureBootSettings.append_kek`).
+    apply : bool
+        Write the signed update. Otherwise it is built and discarded.
+
+    Returns
+    -------
+    KEKAppend
+        The outcome and the sizes of the variable.
+
+    Raises
+    ------
+    SecureBootError
+        If the certificate is unknown or does not match its pin, the firmware is in Setup Mode,
+        the key does not match PK, or the certificate is missing after the write.
+    """  # ruff: ignore[docstring-extraneous-exception]
+    with private_umask():
+        return await _append_kek(settings,
+                                 pk_key,
+                                 name or settings.secure_boot.append_kek,
+                                 apply=apply)
+
+
+async def _append_kek(settings: Settings, pk_key: Path, name: str, *, apply: bool) -> KEKAppend:
+    if (cert := next(
+        (c for c in settings.secure_boot.extra_kek if (c.name or Path(c.file).stem) == name),
+            None)) is None:
+        msg = f'No certificate named {name} in secure_boot.extra_kek.'
+        raise SecureBootError(msg)
+    der = await read_data(settings, f'secureboot/{cert.file}')
+    if hashlib.sha256(der).hexdigest() != cert.sha256:
+        msg = f'`{cert.file}` does not match its pinned SHA-256.'
+        raise SecureBootError(msg)
+    kek = anyio.Path(_variable_path(settings, 'KEK'))
+    if not await kek.is_file():
+        msg = f'`{kek}` is missing. This machine was not booted in UEFI mode.'
+        raise SecureBootError(msg)
+    if await setup_mode(settings):
+        msg = 'The firmware is in Setup Mode. Enrol a platform key first.'
+        raise SecureBootError(msg)
+    await run('efi-readvar', '-v', 'KEK')
+    before = (await kek.stat()).st_size
+    if der in await read_variable(settings, 'KEK'):
+        log.info('KEK already includes %s.', name)
+        return KEKAppend(after=None, before=before, phase='present')
+    if len(pk := list(signature_entries(await read_variable(settings, 'PK')))) != 1:
+        msg = 'PK does not have exactly one certificate.'
+        raise SecureBootError(msg)
+    async with anyio.TemporaryDirectory() as tmp:
+        work = Path(tmp)
+        await anyio.Path(work / 'pk.der').write_bytes(pk[0].data)
+        crt = str(work / 'pk.crt')
+        await output('openssl', 'x509', '-inform', 'DER', '-in', str(work / 'pk.der'), '-out', crt)
+        log.info('PK is %s', (await output('openssl', 'x509', '-in', crt, '-noout', '-subject',
+                                           '-fingerprint', '-sha256')).strip().replace('\n', ', '))
+        try:
+            key_public = await output('openssl', 'pkey', '-in', str(pk_key), '-pubout', quiet=True)
+        except CommandFailed as e:
+            msg = (f'`{pk_key}` is not a PEM private key. PK.auth and PK.esl are public, and the '
+                   'private key of PK is needed.')
+            raise SecureBootError(msg) from e
+        if key_public != await output('openssl', 'x509', '-in', crt, '-noout', '-pubkey'):
+            msg = f'`{pk_key}` is not the private key of the enrolled PK.'
+            raise SecureBootError(msg)
+        await anyio.Path(work / 'new.der').write_bytes(der)
+        log.info('Appending %s', (await output('openssl', 'x509', '-inform', 'DER', '-in',
+                                               str(work / 'new.der'), '-noout', '-subject',
+                                               '-enddate')).strip().replace('\n', ', '))
+        esl, auth = work / 'kek.esl', work / 'kek.auth'
+        await anyio.Path(esl).write_bytes(signature_list(cert.owner, der))
+        await output('sign-efi-sig-list',
+                     '-a',
+                     '-k',
+                     str(pk_key),
+                     '-c',
+                     crt,
+                     'KEK',
+                     str(esl),
+                     str(auth),
+                     quiet=True)
+        if not apply:
+            log.info('Would run `chattr -i %s` and `efi-updatevar -a -f kek.auth KEK`.', kek)
+            return KEKAppend(after=None, before=before, phase='rehearsed')
+        # efivarfs marks the variable immutable. The kernel sets the flag again itself.
+        await run('chattr', '-i', str(kek))
+        await run('efi-updatevar', '-a', '-f', str(auth), 'KEK')
+    if der not in await read_variable(settings, 'KEK'):
+        msg = f'KEK does not include {name} after the write.'
+        raise SecureBootError(msg)
+    after = (await kek.stat()).st_size
+    await run('efi-readvar', '-v', 'KEK')
+    return KEKAppend(after=after, before=before, phase='done')
 
 
 async def enrolled_fingerprints(settings: Settings) -> list[tuple[str, str]]:

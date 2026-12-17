@@ -1,0 +1,1724 @@
+.\" Man page generated from reStructuredText.
+.
+.
+.nr rst2man-indent-level 0
+.
+.de1 rstReportMargin
+\\$1 \\n[an-margin]
+level \\n[rst2man-indent-level]
+level margin: \\n[rst2man-indent\\n[rst2man-indent-level]]
+-
+\\n[rst2man-indent0]
+\\n[rst2man-indent1]
+\\n[rst2man-indent2]
+..
+.de1 INDENT
+.\" .rstReportMargin pre:
+. RS \\$1
+. nr rst2man-indent\\n[rst2man-indent-level] \\n[an-margin]
+. nr rst2man-indent-level +1
+.\" .rstReportMargin post:
+..
+.de UNINDENT
+. RE
+.\" indent \\n[an-margin]
+.\" old: \\n[rst2man-indent\\n[rst2man-indent-level]]
+.nr rst2man-indent-level -1
+.\" new: \\n[rst2man-indent\\n[rst2man-indent-level]]
+.in \\n[rst2man-indent\\n[rst2man-indent-level]]u
+..
+.TH "TATSH-RESCUE" "1" "Dec 17, 2026" "0.0.0" "tatsh-rescue"
+.SH NAME
+tatsh-rescue \- tatsh-rescue v0.0.0
+.sp
+\fBtatsh\-rescue\fP builds a small Gentoo rescue system, signs it for Secure Boot, and writes it to a
+USB drive that also has an encrypted vault with the recovery material of your machines (LUKS
+headers, partition tables, Secure Boot keys, SSH host keys, Wi\-Fi profiles). The same command
+updates the drive, saves each machine into the vault, mounts the vault on a running machine,
+manages the shared Secure Boot keys, and boots the drive in QEMU or VirtualBox to check that
+everything works.
+.sp
+The generated rescue system supports systemd only. Its Portage profile, initrd, services, and
+login hooks are built for systemd, and an OpenRC profile is not supported.
+.sp
+Everything that differs between users (drive serial number, host names, packages, Portage and
+dracut options, bash settings, SSH hosts, key names, and paths) comes from the configuration file.
+Copies of the drive made with \fBdd\fP work the same way as the original.
+.SH GETTING STARTED
+.sp
+This page goes from an empty setup to a tested rescue drive. One machine, the \fIseeding machine\fP,
+builds the system and creates the shared keys. Every other machine only saves its recovery
+material into the vault.
+.SS Requirements
+.sp
+The seeding machine is a Linux system with these programs:
+.INDENT 0.0
+.IP \(bu 2
+\fBgpg\fP, \fBopenssl\fP, \fBtar\fP, \fBveritysetup\fP, \fBcryptsetup\fP, \fBsfdisk\fP, \fBmkfs.vfat\fP,
+\fBmkfs.btrfs\fP, \fBrsync\fP, \fBlosetup\fP, and \fBudevadm\fP\&.
+.IP \(bu 2
+\fBukify\fP (systemd), \fBsbsign\fP and \fBsbverify\fP (sbsigntools), and the unsigned systemd\-boot
+image (\fBsecure_boot.systemd_boot\fP).
+.IP \(bu 2
+The Gentoo release key at \fB/usr/share/openpgp\-keys/gentoo\-release.asc\fP
+(\fBsec\-keys/openpgp\-keys\-gentoo\-release\fP).
+.IP \(bu 2
+efitools (\fBsign\-efi\-sig\-list\fP, \fBefi\-updatevar\fP) for \fBsecureboot reset\fP\&.
+.IP \(bu 2
+\fB7z\fP when Intel ME tools are included.
+.IP \(bu 2
+QEMU with OVMF (edk2), or VirtualBox, for the test machine.
+.UNINDENT
+.sp
+Run every command as your user. Steps that need root run themselves again through \fBsudo\fP\&.
+.SS Installation
+.sp
+From a checkout of the repository:
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+uv tool install .
+.EE
+.UNINDENT
+.UNINDENT
+.SS Shared keys
+.sp
+Create the shared platform key, key exchange key, and the recovery signing key once:
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue secureboot keys
+tatsh\-rescue secureboot keys \-\-apply
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+The keys go to \fBsync\-vault.shared_dir\fP (\fB/var/lib/tatsh\-rescue/keys\fP by default). The recovery
+key signs only the boot files of the rescue drive, never the kernel of a machine.
+\fI\%Secure Boot keys\fP describes how each machine is moved to these keys.
+.sp
+Create the SSH key the rescue system logs in to other machines with:
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue ssh\-key \-\-apply
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+\fBssh\-keygen\fP prompts for a passphrase for the key, and a key without one is refused. The key goes
+to \fBrescue\-ssh/\fP (\fBimage.vault_ssh_dir\fP) in the shared directory with mode 0400, and
+\fBsync\-vault\fP copies it into the vault. The public key is written next to it and to
+\fB~/.config/tatsh\-rescue/rescue\-ssh.pub\fP (\fBssh_key.public_copy\fP). Add the public key to
+\fB~/.ssh/authorized_keys\fP on each machine. An existing key is not replaced. In the rescue system,
+\fBrescue load\fP adds the key to an \fBssh\-agent\fP\&.
+.SS Configuration
+.sp
+Create \fB~/.config/tatsh\-rescue/config.toml\fP\&. Every setting has a default. A short file is enough
+to start:
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+[sync\-vault]
+wifi_patterns = [\(dqhome\(dq, \(dqoffice*\(dq]
+
+[known_hosts.aliases]
+server = [\(dqserver\(dq, \(dqserver.example.com\(dq]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+\fBtatsh\-rescue drives\fP lists the USB drives that are plugged in with their serial numbers.
+\fI\%Configuration\fP describes every setting.
+.SS First build and first drive
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue known\-hosts
+tatsh\-rescue build \-\-apply
+tatsh\-rescue write /dev/sdX
+tatsh\-rescue write \-\-apply /dev/sdX
+tatsh\-rescue sync\-vault \-\-apply
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Without \fB\-\-apply\fP, these commands run their checks and list what they would do. \fBwrite\fP erases
+a drive without the rescue layout only after you type its serial number, then prompts for a new
+vault passphrase. Afterwards, commands find the drive by its partition names, and the drive
+argument can be omitted. \fBsync\-vault\fP copies the recovery material of this machine into the
+vault.
+.sp
+Check the result in a virtual machine before relying on it:
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue vm test /dev/sdX
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+A second drive is a copy of the first. Use \fBdd\fP (or any disk copy tool) while neither drive is
+mounted.
+.SH CONFIGURATION
+.SS Sources and precedence
+.sp
+Settings come from these places. A later source replaces an earlier one:
+.INDENT 0.0
+.IP 1. 3
+Built\-in defaults.
+.IP 2. 3
+\fBconfig.toml\fP in the user configuration directory (\fB~/.config/tatsh\-rescue/\fP on Linux), or
+the file given with \fB\-\-config\fP\&.
+.IP 3. 3
+Command line options of the command that uses the setting.
+.UNINDENT
+.sp
+The file has one table per section (\fB[build]\fP, \fB[image]\fP, and so on). Tables are merged key
+by key with the defaults. A list replaces the default list. An unknown key or an invalid value
+stops every command with a message. \fBtatsh\-rescue config\fP displays the settings in effect as
+JSON, and its output is a complete reference of the current values.
+.sp
+When a command runs itself again as root, it passes the resolved settings in a private temporary
+file. The root process does not read your configuration file.
+.sp
+Inside the rescue system, the build installs the settings as \fB/etc/tatsh\-rescue/settings.json\fP\&.
+Commands use that file when there is no configuration file.
+.SS Paths
+.sp
+Generated files go to state directories, never next to the configuration:
+.INDENT 0.0
+.IP \(bu 2
+\fB~/.local/state/tatsh\-rescue/\fP for files your user creates (the SSH known hosts file, the
+serial log and QEMU files of the test machine, and the test image).
+.IP \(bu 2
+\fB/var/lib/tatsh\-rescue/\fP for files root creates (\fBbuild/\fP with the chroot and output, and
+\fBkeys/\fP with the shared keys).
+.UNINDENT
+.SS Sections
+.INDENT 0.0
+.TP
+.B \fB[build]\fP
+Mirror, stage3 flavour, Portage profile, release key, and the build directory.
+.TP
+.B \fB[portage]\fP
+\fBmake.conf\fP values (\fBcommon_flags\fP, \fBuse\fP, \fBfeatures\fP, \fBinstall_mask\fP, and any other
+variable in \fBmake_conf\fP), \fBpackage.use\fP, \fBpackage.license\fP, \fBpackage.accept_keywords\fP,
+the world set (\fBpackages\fP), and added repositories (\fBrepositories\fP).
+.TP
+.B \fB[dracut]\fP
+Modules and drivers added and omitted, \fBhostonly\fP, compression, and any other option in
+\fBextra\fP\&.
+.TP
+.B \fB[image]\fP
+Everything about the running rescue system: host name, automatic login (\fBautologin\fP,
+\fBautologin_user\fP, \fBautologin_tty\fP), read\-only ESP (\fBesp_read_only\fP), the \fBdig\fP stand\-in
+(\fBdig_fallback\fP), console log level, enabled and disabled services, SSH host key generation,
+SSH client hosts (\fBssh_hosts\fP), the SSH keys loaded from the vault (\fBssh_keys\fP), bash
+settings (\fB[image.bash]\fP, including aliases and appended script files), the kernel command
+line, the boot menu timeout, memtest86+, and the self\-test commands.
+.TP
+.B \fB[drives]\fP
+Partition names and sizes, the optional \fBserial\fP, the vault mapping name and mount point, and
+the keyring entry of the vault passphrase.
+.TP
+.B \fB[secure_boot]\fP
+Signing key and certificate, the required certificate subject, new key names and sizes, the
+extra KEK certificates with their pinned SHA\-256, the certificate \fBsecureboot append\-kek\fP
+adds, and the EFI variable names.
+.TP
+.B \fB[ssh_key]\fP
+The SSH key of the rescue drive created by \fBtatsh\-rescue ssh\-key\fP: comment, file name, and
+the path of the public key copy.
+.TP
+.B \fB[sync\-vault]\fP
+What \fBsync\-vault\fP saves: \fB/etc\fP files and directories, Wi\-Fi profile patterns, the shared
+directory merged into the vault root, and an optional directory of host files.
+.TP
+.B \fB[known_hosts]\fP
+Host key aliases for \fBtatsh\-rescue known\-hosts\fP and the output path.
+.TP
+.B \fB[mei]\fP
+Intel (CS)ME System Tools archives with pinned SHA\-256 and the files installed from each.
+.TP
+.B \fB[vm]\fP
+The test machine: backend (\fBqemu\fP or \fBvirtualbox\fP), name, memory, processors, window, time
+limits, the test image, the VirtualBox OS type, and \fB[vm.qemu]\fP (program, accelerator, OVMF
+files or firmware descriptors, and the machine directory).
+.UNINDENT
+.SS Example
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+sudo = [\(dqsudo\(dq]
+
+[drives]
+serial = \(dq0123456789ABCDEF\(dq
+passphrase_from_keyring = true
+
+[image]
+hostname = \(dqrescue\(dq
+autologin = true
+esp_read_only = true
+dig_fallback = false
+ssh_keys = [\(dqid_ed25519\(dq, \(dqid_rsa\(dq]
+
+[[image.ssh_hosts]]
+patterns = [\(dqserver\(dq]
+options = { User = \(dqadmin\(dq, Port = \(dq2222\(dq }
+
+[image.bash]
+set_options = [\(dqvi\(dq]
+environment = { EDITOR = \(dqnano\(dq }
+files = [\(dq~/.config/tatsh\-rescue/functions.bash\(dq]
+
+[portage]
+packages = [\(dqapp\-editors/nano\(dq, \(dqsys\-fs/cryptsetup\(dq, \(dqsys\-kernel/gentoo\-kernel\(dq]
+
+[[portage.repositories]]
+name = \(dqmy\-overlay\(dq
+sync_uri = \(dqhttps://example.com/my\-overlay.git\(dq
+
+[dracut]
+extra = { kernel_cmdline = \(dqquiet\(dq }
+
+[sync\-vault]
+wifi_patterns = [\(dqhome\(dq, \(dqoffice*\(dq]
+host_files_dir = \(dq/root/files\(dq
+
+[known_hosts.aliases]
+server = [\(dqserver\(dq, \(dqserver.example.com\(dq]
+.EE
+.UNINDENT
+.UNINDENT
+.SS Every setting
+.INDENT 0.0
+.TP
+.B pydantic model tatsh_rescue.config.Settings
+Every setting, grouped by topic.
+.INDENT 7.0
+.TP
+.B Fields
+.INDENT 7.0
+.IP \(bu 2
+\fI\%build (tatsh_rescue.config.BuildSettings)\fP
+.IP \(bu 2
+\fI\%data_dir (pathlib.Path)\fP
+.IP \(bu 2
+\fI\%dracut (tatsh_rescue.config.DracutSettings)\fP
+.IP \(bu 2
+\fI\%drives (tatsh_rescue.config.DriveSettings)\fP
+.IP \(bu 2
+\fI\%image (tatsh_rescue.config.ImageSettings)\fP
+.IP \(bu 2
+\fI\%known_hosts (tatsh_rescue.config.KnownHostsSettings)\fP
+.IP \(bu 2
+\fI\%mei (tatsh_rescue.config.MEISettings)\fP
+.IP \(bu 2
+\fI\%portage (tatsh_rescue.config.PortageSettings)\fP
+.IP \(bu 2
+\fI\%secure_boot (tatsh_rescue.config.SecureBootSettings)\fP
+.IP \(bu 2
+\fI\%ssh_key (tatsh_rescue.config.SSHKeySettings)\fP
+.IP \(bu 2
+\fI\%sudo (tuple[str, ...])\fP
+.IP \(bu 2
+\fI\%sync_vault (tatsh_rescue.config.SyncSettings)\fP
+.IP \(bu 2
+\fI\%vm (tatsh_rescue.config.VMSettings)\fP
+.UNINDENT
+.UNINDENT
+.INDENT 7.0
+.TP
+.B field build : \fI\%BuildSettings\fP [Optional]
+Build location and sources.
+.UNINDENT
+.INDENT 7.0
+.TP
+.B field data_dir : Path = \fBPosixPath(\(aq~/.config/tatsh\-rescue/files\(aq)\fP
+Directory whose files replace packaged data files at the same relative path.
+.UNINDENT
+.INDENT 7.0
+.TP
+.B field dracut : \fI\%DracutSettings\fP [Optional]
+Initrd configuration.
+.UNINDENT
+.INDENT 7.0
+.TP
+.B field drives : \fI\%DriveSettings\fP [Optional]
+Drive layout and identity.
+.UNINDENT
+.INDENT 7.0
+.TP
+.B field image : \fI\%ImageSettings\fP [Optional]
+Rescue system contents and behaviour.
+.UNINDENT
+.INDENT 7.0
+.TP
+.B field known_hosts : \fI\%KnownHostsSettings\fP [Optional]
+Preset SSH known hosts.
+.UNINDENT
+.INDENT 7.0
+.TP
+.B field mei : \fI\%MEISettings\fP [Optional]
+Intel ME tools.
+.UNINDENT
+.INDENT 7.0
+.TP
+.B field portage : \fI\%PortageSettings\fP [Optional]
+Portage configuration of the chroot.
+.UNINDENT
+.INDENT 7.0
+.TP
+.B field secure_boot : \fI\%SecureBootSettings\fP [Optional]
+Signing and Secure Boot variables.
+.UNINDENT
+.INDENT 7.0
+.TP
+.B field ssh_key : \fI\%SSHKeySettings\fP [Optional]
+SSH key of the rescue drive.
+.UNINDENT
+.INDENT 7.0
+.TP
+.B field sudo : \X'tty: link https://docs.python.org/3/builtins/stdtypes.html#tuple'\fI\%tuple\fP\X'tty: link'[\X'tty: link https://docs.python.org/3/builtins/stdtypes.html#str'\fI\%str\fP\X'tty: link', \&...] = \fB(\(aqsudo\(aq,)\fP
+Command prefix for steps that need root when not running as root.
+.UNINDENT
+.INDENT 7.0
+.TP
+.B field sync_vault : \fI\%SyncSettings\fP [Optional] (alias \(aqsync\-vault\(aq)
+What a vault receives from each machine (\fB[sync\-vault]\fP in the configuration file).
+.UNINDENT
+.INDENT 7.0
+.TP
+.B field vm : \fI\%VMSettings\fP [Optional]
+Test machine.
+.UNINDENT
+.UNINDENT
+.SS Data files
+.sp
+The vault README and the Microsoft KEK certificates are package data. A file with the same
+relative path in \fBdata_dir\fP (default \fB~/.config/tatsh\-rescue/files/\fP) replaces the packaged
+copy, for example \fBfiles/vault\-README.md\fP\&. A replaced certificate must also match the pinned
+SHA\-256 in \fBsecure_boot.extra_kek\fP\&.
+.SH MAINTENANCE
+.SS Updating the drive
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue update
+tatsh\-rescue update \-\-apply
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+\fBbuild\fP, \fBwrite\fP, \fBsync\-vault\fP, and \fBupdate\fP rehearse unless \fB\-\-apply\fP is given. A
+rehearsal runs the checks and lists the steps (lines starting with \fB[dry\-run]\fP) without changing
+the drive, the test image, or the build directory. \fBupdate\fP passes \fB\-\-apply\fP on to each step.
+.sp
+\fBupdate \-\-apply\fP powers off the test machine, builds, and writes the rescue drive. A drive with
+the rescue layout is updated in place. The root and verity partitions are rewritten only when they
+do not verify against the new build, and the EFI system partition is synchronised file by file.
+The vault is not changed. Add \fB\-\-sync\-vault\fP to also save this machine into the vault, and
+\fB\-\-skip\-build\fP to write the last build again. Partitions of the drive that the desktop mounted
+are unmounted with \fBudisksctl\fP before the drive is written.
+.sp
+Without a drive argument, commands use the drive with \fBdrives.serial\fP when that is set, or else
+the only USB drive with the rescue layout. With two copies plugged in, give a serial number or a
+device.
+.SS Saving a machine into the vault
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue sync\-vault
+tatsh\-rescue sync\-vault \-\-apply
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+\fBsync\-vault\fP copies LUKS headers, partition tables, Secure Boot variables, the etckeeper history,
+SSH host keys, selected \fB/etc\fP files, Wi\-Fi profiles, the shared keys, and the source of this
+program with its settings. \fBsync\-vault.host_files_dir\fP goes to \fB<host>/stuff/\fP
+(\fBsync\-vault.host_files_vault_dir\fP) with its file modes. Files in \fB/etc\fP are saved under
+\fB<host>/etc/\fP with the names in \fBsync\-vault.etc_files\fP (\fBkernel/cmdline\fP as \fBcmdline\fP,
+\fBzfs/zpool.cache\fP as \fBzpool.cache\fP). Files in the vault are never deleted. The changes are
+listed on the terminal. Without \fB\-\-apply\fP, the vault is opened read\-only and the files that
+would be copied are listed.
+.sp
+Run \fBsync\-vault\fP on each machine whose recovery material belongs in the vault. On a machine
+without this program, the vault includes its source (\fBtatsh\-rescue/\fP in the vault, see the vault
+README).
+.sp
+Wi\-Fi passwords stored in KWallet are read from the wallet of the user who ran \fBsudo\fP (or
+\fBsync\-vault.wallet_user\fP) and written into the vault copies only.
+.SS Mounting the vault on a running machine
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue vault mount
+tatsh\-rescue vault mount \-\-read\-only \-\-keyring
+tatsh\-rescue vault unmount
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+The vault is mounted at \fBdrives.vault_mount\fP\&. Its files belong to root. The device\-mapper name
+of the vault is \fBdrives.vault_map_name\fP followed by the serial number of the drive. A mount
+point with the vault of another drive is refused. \fBvault unmount DRIVE\fP closes the vault of
+DRIVE when it is open but not mounted.
+\fBvault store\-passphrase\fP stores the passphrase in the keyring, and \fB\-\-keyring\fP (or
+\fBdrives.passphrase_from_keyring\fP) reads it instead of prompting. A keyring that does not respond
+within \fBdrives.keyring_timeout\fP seconds is skipped.
+.SS SSH host keys for the rescue system
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue known\-hosts
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+\fBknown\-hosts\fP collects the host keys of the machines in \fBknown_hosts.aliases\fP from your
+\fB~/.ssh/known_hosts\fP and from the host keys of this machine. The next build installs the result
+as \fB/etc/ssh/ssh_known_hosts\fP\&.
+.SS Progress and time limits
+.sp
+On a terminal, \fBbuild\fP, \fBwrite\fP, \fBsync\-vault\fP, \fBvm test\fP, and the Secure Boot commands
+display a checklist of steps with a spinner and the latest output line. Commands that prompt
+(\fBsudo\fP, \fBcryptsetup\fP) pause the display. With \fB\-\-debug\fP or without a terminal, the steps are
+log messages instead.
+.sp
+A failed command includes its last lines of output in the error. \fBVBoxManage\fP, the keyring,
+\fBudevadm settle\fP, \fBnmcli\fP, and mirror downloads have time limits. A build step that takes
+hours (Portage) does not have a limit but displays its elapsed time.
+.SH SECURE BOOT KEYS
+.sp
+Every machine trusts the same platform key (PK) and key exchange key (KEK), and its db has the
+certificate of the recovery signing key next to its existing db entries. The rescue drive is signed
+with the recovery key only. Each machine continues to sign its kernel with its db key.
+.SS Creating the keys
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue secureboot keys
+tatsh\-rescue secureboot keys \-\-apply
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+The command creates \fBsecureboot/PK.*\fP, \fBsecureboot/KEK.*\fP, \fBsecureboot/GUID\fP, and
+\fBrecovery\-db/db.*\fP in \fBsync\-vault.shared_dir\fP\&. Without \fB\-\-apply\fP, it rehearses in a
+temporary copy of the directory. Existing keys are not replaced (an empty file counts as missing).
+Names (followed by the year), key size, and validity come from \fBsecure_boot.key_names\fP,
+\fBkey_bits\fP, and \fBkey_days\fP\&. A directory with keys of the per\-machine layout
+(\fB*/secureboot/PK.key\fP) is refused. \fBsync\-vault\fP merges the directory into the vault root.
+.SS Moving a machine to the shared keys
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue secureboot reset /var/lib/tatsh\-rescue/keys
+tatsh\-rescue secureboot reset \-\-apply /var/lib/tatsh\-rescue/keys
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Without \fB\-\-apply\fP every step is rehearsed in a temporary directory. With \fB\-\-apply\fP, run the
+command again after each step until it reports that it is done:
+.INDENT 0.0
+.IP 1. 3
+In User Mode with another platform key, the command saves PK, KEK, db, dbx, and the
+\fBefi\-readvar\fP text under \fB<host>/secureboot/current/\fP (an empty file is saved again) and
+prepares signed \fB\&.auth\fP files and \fBfirmware/\fP for firmware setup (\fBPK.der\fP, \fBPK.esl\fP,
+\fBPK.auth\fP, \fBKEK\-1\-microsoft\-2011.der\fP, \fBKEK\-2\-microsoft\-2023.der\fP, \fBKEK\-3\-own.der\fP,
+\fBKEK.esl\fP, \fBKEK.auth\fP, \fBdb\-append\-1.der\fP, \fBdb\-current.esl\fP, and \fBdbx\-current.esl\fP).
+Then enter firmware setup and either delete the platform key (Setup Mode) or enrol
+\fBfirmware/PK.der\fP as PK and the \fBfirmware/KEK\-*.der\fP files as KEK (set the first, append
+the others).
+.IP 2. 3
+In Setup Mode, the command requires the saved db and dbx, restores db and dbx when the firmware
+cleared them, then writes KEK and PK and reads each back.
+.IP 3. 3
+With the shared keys enrolled, the command appends the recovery certificate to db, signed with
+the KEK, checks that every earlier db entry is still present, and prints PK, KEK, and db with
+\fBefi\-readvar \-v\fP\&.
+.UNINDENT
+.sp
+Files are created with umask 077. A failed write reports whether the firmware is in Setup Mode and
+the size of each variable.
+.sp
+The KEK has the Microsoft KEK certificates from \fBsecure_boot.extra_kek\fP (each with a pinned
+SHA\-256) and the shared KEK. dbx is not changed. After a reset, type the LUKS passphrase once and
+enrol the TPM again (PCR 7 changes).
+.sp
+When the firmware refuses a write, the command copies \fBfirmware/\fP to the EFI system partition
+and lists the files to enrol in firmware setup.
+.SS Adding a certificate to the KEK of a machine with its own PK
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue secureboot append\-kek /path/to/PK.key
+tatsh\-rescue secureboot append\-kek /path/to/PK.key \-\-apply
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+The Microsoft KEK CA 2011 expired in June 2026, and Microsoft signs new db and dbx updates with the
+Microsoft KEK 2K CA 2023. On a machine that keeps its own PK, this command appends the certificate
+named by \fBsecure_boot.append_kek\fP (\fBmicrosoft\-2023\fP, or \fB\-\-certificate\fP) from
+\fBsecure_boot.extra_kek\fP to KEK. The update is signed with the private key of the enrolled PK, and
+the existing KEK entries are not changed. The machine must be in User Mode, PK must have exactly
+one certificate, and the key must match it. Without \fB\-\-apply\fP, the signed update is built and
+discarded. When KEK already includes the certificate, the command stops without a change. After a
+write, type the LUKS passphrase once and enrol the TPM again (PCR 7 changes).
+.SS Finding the private keys of enrolled certificates
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue secureboot find\-keys
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+The command reads PK, KEK, and db and searches btrfs and vfat file systems (\fB/mnt\fP and
+\fB/media\fP excluded) for PEM private keys whose public key matches an enrolled certificate. It
+lists the enrolled certificates first, then each key file with every enrolled certificate it
+matches. Encrypted keys are listed for a manual check.
+.SH RESCUE SYSTEM
+.sp
+The rescue system is Gentoo with systemd. Other init systems are not supported. Its root file
+system is read\-only (SquashFS with dm\-verity), and changes go to memory.
+.SS Booting
+.sp
+systemd\-boot shows the rescue system and, when \fBimage.memtest\fP is set and the image has it,
+memtest86+. Secure Boot works on every machine whose db has the recovery certificate. PCR 7
+differs from a normal boot and the TPM does not unseal volumes. Unlock volumes with their
+passphrases.
+.sp
+With \fBimage.autologin\fP set, \fBimage.autologin_user\fP is logged in on \fBimage.autologin_tty\fP\&.
+.SS Loading the vault at login
+.sp
+The first interactive root login of each boot runs \fBtatsh\-rescue rescue login\fP\&. It reports
+whether the SSH server runs, displays the SSH host key fingerprints and short hints (starting
+\fBsshd\fP, listing addresses, \fBdrop\-privs\fP, and saving logs in the vault), and offers to load the
+vault. Only \fBy\fP, \fBY\fP, or \fByes\fP accepts. The boot is marked before the prompt, so an
+interrupted prompt does not return at the next login. Accepting prompts for the vault passphrase,
+then:
+.INDENT 0.0
+.IP \(bu 2
+Wi\-Fi profiles with a stored password go to NetworkManager in memory.
+.IP \(bu 2
+The SSH keys listed in \fBimage.ssh_keys\fP are copied from \fBimage.vault_ssh_dir\fP in the vault to
+\fB/root/.ssh\fP and added to an \fBssh\-agent\fP in the login shell.
+.IP \(bu 2
+A \fBknown_hosts\fP file is built from the SSH host keys of every machine in the vault.
+.UNINDENT
+.sp
+The vault is opened read\-only and closed again. The vault of another drive that is plugged in is
+never used. The command finds the drive that systemd\-boot started from.
+.sp
+The same steps are available as commands:
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue rescue load
+tatsh\-rescue rescue vault open
+tatsh\-rescue rescue vault close
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+\fBrescue vault open\fP mounts the vault read\-write at \fBimage.vault_mount\fP (\fB/vault\fP) and
+creates \fBlogs/\fP in it for notes and logs that need to persist.
+.SS Shell
+.sp
+Aliases, exported variables, \fBshopt\fP and \fBset \-o\fP options, readline variables, and key
+bindings come from \fB[image.bash]\fP\&. \fBdrop\-privs\fP (a shell as a throwaway unprivileged user),
+\fBlll\fP (list symbolic links), and \fBman\fP with colours are always defined. Functions and other
+bash code go in script files listed in \fBimage.bash.files\fP\&. The build appends each file to the
+bash settings of the rescue system, in order, and stops before it starts when a file cannot be
+read:
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+[image.bash]
+files = [\(dq~/.config/tatsh\-rescue/functions.bash\(dq]
+.EE
+.UNINDENT
+.UNINDENT
+.SS DNS
+.sp
+The rescue system uses systemd\-resolved. With \fBimage.dig_fallback\fP set, \fBdig\fP translates the
+common arguments (\fB+short\fP, \fB\-t\fP, \fB\-x\fP, \fB+search\fP) to \fBresolvectl query\fP and explains
+the arguments it cannot translate (\fB@server\fP, \fB+trace\fP, zone transfers) with exit status 2.
+Every name is queried. A name that fails to resolve gives exit status 9. With
+\fBDIG_STANDIN_DRYRUN\fP set, \fBdig\fP only prints the \fBresolvectl\fP commands.
+.SS Self\-test
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue rescue selftest
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+The self\-test prints \fBPASS name\fP or \fBFAIL name\fP for each check and exits with status 1 when a
+check fails. \fI\%Testing in a virtual machine\fP runs it in QEMU or VirtualBox.
+.SH TESTING IN A VIRTUAL MACHINE
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue vm test /dev/sdX
+tatsh\-rescue write \-\-image \-\-apply && tatsh\-rescue vm test
+tatsh\-rescue vm test \-\-backend virtualbox
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+\fBvm test\fP boots the drive, or the test image without a drive argument, in a virtual machine and
+runs \fBtatsh\-rescue rescue selftest\fP inside the rescue system. It runs as your user.
+.SS Virtual machine programs
+.sp
+\fBvm.backend\fP (or \fB\-\-backend\fP) selects the program.
+.INDENT 0.0
+.TP
+.B \fBqemu\fP (the default)
+A q35 machine with SMM and OVMF with Secure Boot. The OVMF code and its empty variable store
+come from the QEMU firmware descriptors in \fBvm.qemu.firmware_descriptors\fP (the first raw
+x86\-64 descriptor with \fBsecure\-boot\fP and \fBrequires\-smm\fP and without \fBenrolled\-keys\fP), or
+from \fBvm.qemu.firmware_code\fP and \fBvm.qemu.firmware_vars\fP\&. A copy of the variable store in
+\fBvm.qemu.machine_dir\fP gets this machine\(aqs PK, KEK, db, and dbx (written with virt\-firmware)
+and Secure Boot on. QEMU runs in the background. The command types on the console through the
+QMP socket in \fBvm.qemu.machine_dir\fP\&. KVM is used when your user can read and write \fB/dev/kvm\fP
+(add your user to the \fBkvm\fP group). Otherwise the machine is emulated and slow.
+\fBvm.qemu.accelerator\fP sets \fBkvm\fP or \fBtcg\fP\&.
+.TP
+.B \fBvirtualbox\fP
+A VirtualBox machine with EFI, this machine\(aqs Secure Boot variables in its NVRAM, and a VMDK
+descriptor that points at the disk.
+.UNINDENT
+.SS Test image
+.sp
+The test image (\fBvm.test_image\fP) is a sparse file of \fBvm.test_image_size\fP bytes that stands in
+for a USB drive. \fBwrite\fP, \fBsync\-vault\fP, and \fBupdate\fP take \fB\-\-image\fP to attach it as a loop
+device and use it in place of a drive. Test a full run before writing a USB drive:
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue update \-\-image \-\-sync\-vault \-\-apply
+tatsh\-rescue vm test
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+The first \fBwrite\fP to a new image prompts for the serial number \fBtest\-image\fP and a vault
+passphrase.
+.SS Checks
+.sp
+The machine trusts exactly the Secure Boot keys of the machine that runs the test. PK, KEK, db,
+and dbx are copied into the NVRAM of the test machine, and Secure Boot is turned on. A rescue
+system that boots therefore has signatures this machine accepts.
+.sp
+The self\-test checks:
+.INDENT 0.0
+.IP \(bu 2
+Secure Boot is on and dm\-verity verifies the root file system.
+.IP \(bu 2
+The root is an overlay and, with \fBimage.esp_read_only\fP, the EFI system partition is mounted
+read\-only.
+.IP \(bu 2
+No systemd unit failed and the host name is \fBimage.hostname\fP\&.
+.IP \(bu 2
+The services in \fBimage.enable_services\fP run and those in \fBimage.disable_services\fP do not.
+.IP \(bu 2
+SSH host keys exist (with \fBimage.generate_ssh_host_keys\fP).
+.IP \(bu 2
+Every command in \fBimage.selftest_commands\fP is installed.
+.UNINDENT
+.sp
+The command lists failures and exits with status 1 when any check fails.
+.SS Procedure
+.INDENT 0.0
+.IP 1. 3
+A drive must have the rescue layout, and nothing on it may be mounted or open. The test image
+must allow your user to read and write it. Your user gets read and write access to a drive
+until it is unplugged.
+.IP 2. 3
+The machine (\fBvm.name\fP) is prepared: created when missing (VirtualBox), given this machine\(aqs
+Secure Boot variables, and pointed at the drive (by its \fB/dev/disk/by\-id\fP link) or the test
+image. A running machine is refused. Its first serial port writes to \fBvm.serial_log\fP\&.
+.IP 3. 3
+In VirtualBox, the disk is a VMDK descriptor (mode 0600), rewritten only when its target
+changes, and USB and boot devices other than the disk are turned off.
+.IP 4. 3
+The machine boots without a window (with a window when \fBvm.hidden\fP is off, or with
+\fB\-\-no\-hidden\fP or \fB\-\-debug\fP). The command types \fBn\fP (declining the vault prompt of the login
+hook) and a probe on the console until the probe appears on the serial port, then types the
+self\-test command with its output on the serial port.
+.IP 5. 3
+The machine is powered off, unless \fB\-\-keep\-running\fP is given.
+.UNINDENT
+.sp
+\fB\-\-backend\fP, \fB\-\-memory\fP, \fB\-\-cpus\fP, \fB\-\-hidden\fP, and \fB\-\-name\fP change the machine for one
+run. \fBvm.boot_timeout\fP and \fBvm.test_timeout\fP limit the time the command waits. Every
+\fBVBoxManage\fP call, starting QEMU, and stopping QEMU have time limits.
+.SH DESIGN
+.SS One program on both sides
+.sp
+The build installs this program into the rescue system (a virtual environment in
+\fB/opt/tatsh\-rescue\fP with its requirements and a \fBtatsh\-rescue\fP command) together with the
+resolved settings. The rescue side (loading the vault, the login offer, \fBdig\fP, and the
+self\-test) is Python as well. Shell remains only where a shell must evaluate the result, such as
+\fBeval \(dq$(tatsh\-rescue rescue login)\(dq\fP in the login profile.
+.sp
+Every file installed into the image is generated from settings by \fI\%tatsh_rescue.render\fP\&.
+There are no fixed copies of \fBmake.conf\fP, \fBdracut.conf\fP, unit files, or \fBbashrc\fP\&. Optional
+parts (automatic login, read\-only ESP, \fBdig\fP, SSH host blocks, console log level, memtest86+)
+are installed only when enabled and removed from an existing chroot when disabled.
+.SS One drive
+.sp
+The tool assumes a single rescue drive and finds it by its partition names. Copies made with
+\fBdd\fP have the same layout, vault, and passphrase. The keyring entry, the device\-mapper name, and
+the mount point do not depend on the serial number.
+.SS Privileges
+.sp
+\fBbuild\fP, \fBwrite\fP, \fBsync\-vault\fP, and the Secure Boot commands need root. Started as another
+user, each one runs itself again through \fBsudo\fP with the resolved settings in a private temporary
+file, and exits with the status of the root process. \fBvault\fP runs single steps through
+\fBsudo\fP\&. \fBvm\fP runs as the user.
+.SS Errors
+.sp
+Expected failures (an invalid setting, a missing drive, a failed system program, a bad signature,
+a time limit) end the command with \fBError:\fP and a message, without a traceback. Other
+exceptions show their traceback.
+.SS Trust
+.INDENT 0.0
+.IP \(bu 2
+The stage3 list and archive are verified against the Gentoo release key fingerprint
+(\fBbuild.release_key_fingerprint\fP) in a temporary GnuPG home.
+.IP \(bu 2
+The root file system is a SquashFS image protected by dm\-verity. The root hash is on the
+kernel command line inside the signed unified kernel image, and the partition UUIDs are derived
+from it.
+.IP \(bu 2
+systemd\-boot, the unified kernel image, and memtest86+ are signed with the recovery key only.
+.IP \(bu 2
+Before hashing, the image is checked for paths that must not be present
+(\fBimage.root_forbidden\fP) and for dangling symbolic links.
+.IP \(bu 2
+The Microsoft KEK certificates and the Intel ME archives must match pinned SHA\-256 values.
+.UNINDENT
+.SH COMMANDS
+.SS tatsh\-rescue
+.sp
+Build, write, maintain, and test a signed Gentoo rescue drive.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue [OPTIONS] COMMAND [ARGS]...
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-c, \-\-config <config>
+Configuration file (defaults to config.toml in the user configuration directory).
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS build
+.sp
+Build the rescue system and sign it with the recovery key.
+.sp
+Without \-\-apply, the checks run, the latest stage3 is found, and the steps are listed. Runs as
+root (through sudo when started as another user). A later build reuses the chroot.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue build [OPTIONS]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-\-apply
+Build. Otherwise only check and list the steps.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-fresh
+Delete the chroot and output and start from a new stage3.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-no\-cache
+Do not use the HTTP cache for the stage3 list.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-work\-dir <work_dir>
+Build directory (root/ is the chroot, out/ the result).
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS config
+.sp
+Show the settings in effect, as JSON.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue config [OPTIONS]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS drives
+.sp
+List USB drives. Drives with the rescue layout are marked with an asterisk.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue drives [OPTIONS]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS known\-hosts
+.sp
+Write the SSH known hosts file that the next build installs on the rescue system.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue known\-hosts [OPTIONS]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-\-source <source>
+Known hosts file with trusted keys.
+.INDENT 7.0
+.TP
+.B Default
+\fBPosixPath(\(aq~/.ssh/known_hosts\(aq)\fP
+.UNINDENT
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS manifest
+.sp
+Show the manifest of the last build, as JSON.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue manifest [OPTIONS]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS rescue
+.sp
+Commands for the running rescue system.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue rescue [OPTIONS] COMMAND [ARGS]...
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS dig
+.sp
+Query DNS through systemd\-resolved with the common \fBdig\fP arguments.
+.sp
+Every name is queried. The exit status is 9 when a query fails to resolve, 2 for arguments
+\fBresolvectl\fP cannot express, and otherwise the first non\-zero status of \fBresolvectl\fP\&. With
+\fBDIG_STANDIN_DRYRUN\fP set, the \fBresolvectl\fP commands are only printed.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue rescue dig [OPTIONS] [ARGS]...
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.sp
+Arguments
+.INDENT 0.0
+.TP
+.B ARGS
+Optional argument(s)
+.UNINDENT
+.SS load
+.sp
+Load Wi\-Fi profiles, the SSH keys, and known hosts from the vault of the boot drive.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue rescue load [OPTIONS]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS login
+.sp
+Offer to load the vault once per boot and print shell code for the login shell.
+.sp
+Prompts go to standard error. Use as \fBeval \(dq$(tatsh\-rescue rescue login)\(dq\fP\&.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue rescue login [OPTIONS]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS selftest
+.sp
+Check the running rescue system. The exit status is 1 when a check fails.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue rescue selftest [OPTIONS]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS vault
+.sp
+Open the vault of the boot drive read\-write.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue rescue vault [OPTIONS] COMMAND [ARGS]...
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS close
+.sp
+Unmount and close the vault opened by \fBrescue vault open\fP\&.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue rescue vault close [OPTIONS]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS open
+.sp
+Open the vault of the boot drive and mount it (at /vault by default).
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue rescue vault open [OPTIONS]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS secureboot
+.sp
+Create the shared Secure Boot keys and move a machine to them.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue secureboot [OPTIONS] COMMAND [ARGS]...
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS append\-kek
+.sp
+Append a pinned certificate to the key exchange key, signed with PK_KEY.
+.sp
+PK_KEY is the PEM private key of the platform key enrolled on this machine. The existing
+entries are not changed. Without \-\-apply, the signed update is built and discarded. Runs as
+root.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue secureboot append\-kek [OPTIONS] PK_KEY
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-\-apply
+Write the signed update to the key exchange key.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-certificate <certificate>
+Name of the certificate in secure_boot.extra_kek (default is secure_boot.append_kek).
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.sp
+Arguments
+.INDENT 0.0
+.TP
+.B PK_KEY
+Required argument
+.UNINDENT
+.SS find\-keys
+.sp
+Search ROOTS (defaults to /) for the private keys of the enrolled certificates.
+.sp
+Only btrfs and vfat file systems are searched. Runs as root.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue secureboot find\-keys [OPTIONS] [ROOTS]...
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.sp
+Arguments
+.INDENT 0.0
+.TP
+.B ROOTS
+Optional argument(s)
+.UNINDENT
+.SS keys
+.sp
+Create the shared keys in DIRECTORY (defaults to the shared directory of the sync settings).
+.sp
+Existing keys are not replaced. Without \-\-apply, the keys are created in a temporary copy of
+DIRECTORY. Runs as root.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue secureboot keys [OPTIONS] [DIRECTORY]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-\-apply
+Create the keys in DIRECTORY.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.sp
+Arguments
+.INDENT 0.0
+.TP
+.B DIRECTORY
+Optional argument
+.UNINDENT
+.SS reset
+.sp
+Move this machine to the shared keys in VAULT. Run it again after each step.
+.sp
+Without \-\-apply, the steps are rehearsed in a temporary directory. Runs as root.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue secureboot reset [OPTIONS] VAULT
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-\-apply
+Write the vault and the firmware variables.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-host <host>
+Directory name of this machine in the vault.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.sp
+Arguments
+.INDENT 0.0
+.TP
+.B VAULT
+Required argument
+.UNINDENT
+.SS ssh\-key
+.sp
+Create the SSH key of the rescue drive in DIRECTORY (defaults to the shared directory).
+.sp
+The key gets its own passphrase and is copied into the vault by sync\-vault. An existing key is
+not replaced, and its public half is exported again. Without \-\-apply, only the changes are
+listed. Runs as root.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue ssh\-key [OPTIONS] [DIRECTORY]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-\-apply
+Create the key and write the public key files.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.sp
+Arguments
+.INDENT 0.0
+.TP
+.B DIRECTORY
+Optional argument
+.UNINDENT
+.SS sync\-vault
+.sp
+Save the recovery material of this machine into the vault of DRIVE or of the test image.
+.sp
+LUKS headers, partition tables, Secure Boot variables, the etckeeper history, SSH host keys,
+selected /etc files, and Wi\-Fi profiles are copied. Files in the vault are never deleted.
+Without \-\-apply, the vault is opened read\-only and the changes are only listed. Runs as root.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue sync\-vault [OPTIONS] [DRIVE]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-\-apply
+Copy into the vault. Otherwise only list what would be copied.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-host\-files\-dir <host_files_dir>
+Directory saved under <host>/stuff (sync\-vault.host_files_vault_dir) in the vault.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-shared\-dir <shared_dir>
+Directory merged into the vault root (shared keys).
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-image
+Save into the vault of the test image.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-wallet\-user <wallet_user>
+Desktop user whose KWallet has the Wi\-Fi passwords.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.sp
+Arguments
+.INDENT 0.0
+.TP
+.B DRIVE
+Optional argument
+.UNINDENT
+.SS update
+.sp
+Build, then write DRIVE (by default the USB drive with the rescue layout) or the test image.
+.sp
+The test machine is powered off first. Steps that need root run through sudo. Without
+\-\-apply, each step rehearses.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue update [OPTIONS] [DRIVE]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-\-apply
+Build and write. Otherwise each step rehearses.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-fresh
+Delete the chroot and output and start from a new stage3.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-image
+Write the test image instead of a drive.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-skip\-build
+Write the last build without building.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-sync\-vault
+Also save this machine into the vault.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.sp
+Arguments
+.INDENT 0.0
+.TP
+.B DRIVE
+Optional argument
+.UNINDENT
+.SS vault
+.sp
+Open, mount, and close the vault of the rescue drive on this machine.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue vault [OPTIONS] COMMAND [ARGS]...
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS mount
+.sp
+Open and mount the vault of DRIVE (a serial number or a device).
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue vault mount [OPTIONS] [DRIVE]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-\-keyring, \-\-no\-keyring
+Read the passphrase from the keyring when one is stored.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-mount\-point <mount_point>
+Where the vault is mounted.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-r, \-\-read\-only
+Open and mount the vault read\-only.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.sp
+Arguments
+.INDENT 0.0
+.TP
+.B DRIVE
+Optional argument
+.UNINDENT
+.SS store\-passphrase
+.sp
+Store the vault passphrase in the keyring.
+.sp
+The passphrase is prompted for twice and is not echoed. \fBvault mount\fP uses it with
+\fB\-\-keyring\fP or when \fBdrives.passphrase_from_keyring\fP is set.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue vault store\-passphrase [OPTIONS]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS unmount
+.sp
+Unmount and close the vault.
+.sp
+The mapping mounted at the mount point is closed. Give DRIVE to close the vault of that drive
+when it is open but not mounted.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue vault unmount [OPTIONS] [DRIVE]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-\-mount\-point <mount_point>
+Where the vault is mounted.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.sp
+Arguments
+.INDENT 0.0
+.TP
+.B DRIVE
+Optional argument
+.UNINDENT
+.SS vm
+.sp
+Test the rescue drive or the test image in a QEMU or VirtualBox machine.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue vm [OPTIONS] COMMAND [ARGS]...
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS test
+.sp
+Boot DRIVE (or the test image without DRIVE) with Secure Boot and run the self\-test.
+.sp
+The machine runs in QEMU or VirtualBox (vm.backend) and trusts the Secure Boot keys of this
+machine. Runs as the current user. The exit status is 1 when a check fails.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue vm test [OPTIONS] [DRIVE]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-\-backend <backend>
+Virtual machine program (vm.backend).
+.INDENT 7.0
+.TP
+.B Options
+qemu | virtualbox
+.UNINDENT
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-cpus <cpus>
+Processors of the test machine.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-hidden, \-\-no\-hidden
+Run the machine without a window. \-\-debug implies \-\-no\-hidden.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-keep\-running
+Do not power off the machine after the self\-test.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-memory <memory>
+Memory of the test machine in MiB.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-name <name>
+Name of the test machine.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.sp
+Arguments
+.INDENT 0.0
+.TP
+.B DRIVE
+Optional argument
+.UNINDENT
+.SS write
+.sp
+Write the last build to DRIVE (a serial number or a device) or to the test image.
+.sp
+Without DRIVE, the USB drive with the rescue layout is used. A drive with the rescue layout is
+updated and its vault is not changed. Any other drive is erased after its serial number is
+typed, and a new vault passphrase is prompted for. Without \-\-apply, the drive is checked and
+the steps are listed. Runs as root.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue write [OPTIONS] [DRIVE]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-\-apply
+Write. Otherwise only check and list the steps.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-\-image
+Write the test image instead of a drive.
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.sp
+Arguments
+.INDENT 0.0
+.TP
+.B DRIVE
+Optional argument
+.UNINDENT
+.SH AUTHOR
+Andrew Udvare <audvare@gmail.com>
+.SH COPYRIGHT
+2026
+.\" Generated by docutils manpage writer.
+.

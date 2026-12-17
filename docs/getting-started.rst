@@ -45,6 +45,19 @@ The keys go to ``sync-vault.shared_dir`` (``/var/lib/tatsh-rescue/keys`` by defa
 key signs only the boot files of the rescue drive, never the kernel of a machine.
 :doc:`secure-boot` describes how each machine is moved to these keys.
 
+Create the SSH key the rescue system logs in to other machines with:
+
+.. code-block:: shell
+
+   tatsh-rescue ssh-key --apply
+
+``ssh-keygen`` prompts for a passphrase for the key, and a key without one is refused. The key goes
+to ``rescue-ssh/`` (``image.vault_ssh_dir``) in the shared directory with mode 0400, and
+``sync-vault`` copies it into the vault. The public key is written next to it and to
+``~/.config/tatsh-rescue/rescue-ssh.pub`` (``ssh_key.public_copy``). Add the public key to
+``~/.ssh/authorized_keys`` on each machine. An existing key is not replaced. In the rescue system,
+``rescue load`` adds the key to an ``ssh-agent``.
+
 Configuration
 -------------
 

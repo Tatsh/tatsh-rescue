@@ -38,8 +38,9 @@ from .rescue import (
     sshd_running,
     start_login,
 )
-from .secureboot import enrolled_fingerprints, find_private_keys, generate_keys, reset
+from .secureboot import append_kek, enrolled_fingerprints, find_private_keys, generate_keys, reset
 from .signals import interruptible
+from .sshkey import create_key
 from .sync import sync_vault
 from .system import completed, is_root
 from .update import update
@@ -441,6 +442,35 @@ async def known_hosts_command(ctx: click.Context, source: Path) -> None:
     click.echo(f'Wrote {count} keys to {settings.known_hosts.path}.')
 
 
+@main.command('ssh-key')
+@click.argument('directory', required=False, type=click.Path(file_okay=False, path_type=Path))
+@click.option('--apply', is_flag=True, help='Create the key and write the public key files.')
+@click.pass_context
+@_async_command()
+async def ssh_key_command(ctx: click.Context,
+                          directory: Path | None = None,
+                          *,
+                          apply: bool = False) -> None:
+    """
+    Create the SSH key of the rescue drive in DIRECTORY (defaults to the shared directory).
+
+    The key gets its own passphrase and is copied into the vault by sync-vault. An existing key is
+    not replaced, and its public half is exported again. Without --apply, only the changes are
+    listed. Runs as root.
+    """
+    settings = _settings(ctx)
+    await _as_root_if_needed(ctx, settings)
+    key = await create_key(settings, directory, apply=apply)
+    for line in key.steps:
+        click.echo(f'[dry-run] {line}')
+    if key.public_key is not None:
+        click.echo(key.public_key)
+        click.echo(key.fingerprint)
+        click.echo('Add the public key to ~/.ssh/authorized_keys on each machine.')
+    if not apply:
+        click.echo('Rehearsal finished. Run with --apply to write.')
+
+
 @main.command('update')
 @_DRIVE_ARGUMENT
 @click.option('--apply', is_flag=True, help='Build and write. Otherwise each step rehearses.')
@@ -610,6 +640,41 @@ async def secureboot_reset_command(ctx: click.Context,
             click.echo('Saved the current keys. Continue in firmware setup, then run this again.')
         case _:
             click.echo('Rehearsal finished. Run with --apply to write.')
+
+
+@secureboot_group.command('append-kek')
+@click.argument('pk_key', type=click.Path(dir_okay=False, path_type=Path))
+@click.option('--apply', is_flag=True, help='Write the signed update to the key exchange key.')
+@click.option('--certificate',
+              help='Name of the certificate in secure_boot.extra_kek (default is '
+              'secure_boot.append_kek).')
+@click.pass_context
+@_async_command(progress=True)
+async def secureboot_append_kek_command(ctx: click.Context,
+                                        pk_key: Path,
+                                        certificate: str | None = None,
+                                        *,
+                                        apply: bool = False) -> None:
+    """
+    Append a pinned certificate to the key exchange key, signed with PK_KEY.
+
+    PK_KEY is the PEM private key of the platform key enrolled on this machine. The existing
+    entries are not changed. Without --apply, the signed update is built and discarded. Runs as
+    root.
+    """
+    settings = _settings(ctx)
+    await _as_root_if_needed(ctx, settings)
+    with step('Append to the key exchange key' if apply else 'Rehearse appending to the key '
+              'exchange key'):
+        result = await append_kek(settings, pk_key, certificate, apply=apply)
+    match result.phase:
+        case 'present':
+            click.echo('The key exchange key already includes the certificate.')
+        case 'rehearsed':
+            click.echo('Rehearsal finished. Run with --apply to write.')
+        case _:
+            click.echo(f'KEK grew from {result.before} to {result.after} bytes. PCR 7 changed. '
+                       'Reboot, type the LUKS passphrase once, then enrol the TPM again.')
 
 
 @secureboot_group.command('find-keys')

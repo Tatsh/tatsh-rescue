@@ -16,9 +16,9 @@ Creating the keys
 The command creates ``secureboot/PK.*``, ``secureboot/KEK.*``, ``secureboot/GUID``, and
 ``recovery-db/db.*`` in ``sync-vault.shared_dir``. Without ``--apply``, it rehearses in a
 temporary copy of the directory. Existing keys are not replaced (an empty file counts as missing).
-Names (followed by the year), key size, and validity come from ``secure_boot.key_names``, ``key_bits``, and
-``key_days``. A directory with keys of the per-machine layout (``*/secureboot/PK.key``) is
-refused. ``sync-vault`` merges the directory into the vault root.
+Names (followed by the year), key size, and validity come from ``secure_boot.key_names``,
+``key_bits``, and ``key_days``. A directory with keys of the per-machine layout
+(``*/secureboot/PK.key``) is refused. ``sync-vault`` merges the directory into the vault root.
 
 Moving a machine to the shared keys
 -----------------------------------
@@ -54,6 +54,23 @@ enrol the TPM again (PCR 7 changes).
 
 When the firmware refuses a write, the command copies ``firmware/`` to the EFI system partition
 and lists the files to enrol in firmware setup.
+
+Adding a certificate to the KEK of a machine with its own PK
+------------------------------------------------------------
+
+.. code-block:: shell
+
+   tatsh-rescue secureboot append-kek /path/to/PK.key
+   tatsh-rescue secureboot append-kek /path/to/PK.key --apply
+
+The Microsoft KEK CA 2011 expired in June 2026, and Microsoft signs new db and dbx updates with the
+Microsoft KEK 2K CA 2023. On a machine that keeps its own PK, this command appends the certificate
+named by ``secure_boot.append_kek`` (``microsoft-2023``, or ``--certificate``) from
+``secure_boot.extra_kek`` to KEK. The update is signed with the private key of the enrolled PK, and
+the existing KEK entries are not changed. The machine must be in User Mode, PK must have exactly
+one certificate, and the key must match it. Without ``--apply``, the signed update is built and
+discarded. When KEK already includes the certificate, the command stops without a change. After a
+write, type the LUKS passphrase once and enrol the TPM again (PCR 7 changes).
 
 Finding the private keys of enrolled certificates
 -------------------------------------------------

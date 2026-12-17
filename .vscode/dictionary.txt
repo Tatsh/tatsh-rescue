@@ -90,6 +90,7 @@ efivars
 ehci
 elif
 emaint
+enddate
 endswith
 enrollmssignatures
 enrollorclpk
@@ -314,6 +315,7 @@ soupsieve
 sphinxcontrib
 sshfp
 sshfs
+sshkey
 standin
 startvm
 statusline

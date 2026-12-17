@@ -83,6 +83,9 @@ Commands
    .. automodule:: tatsh_rescue.signals
       :members:
 
+   .. automodule:: tatsh_rescue.sshkey
+      :members:
+
    .. automodule:: tatsh_rescue.devices
       :members:
 

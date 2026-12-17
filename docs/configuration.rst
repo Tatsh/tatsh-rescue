@@ -61,7 +61,12 @@ Sections
 
 ``[secure_boot]``
    Signing key and certificate, the required certificate subject, new key names and sizes, the
-   extra KEK certificates with their pinned SHA-256, and the EFI variable names.
+   extra KEK certificates with their pinned SHA-256, the certificate ``secureboot append-kek``
+   adds, and the EFI variable names.
+
+``[ssh_key]``
+   The SSH key of the rescue drive created by ``tatsh-rescue ssh-key``: comment, file name, and
+   the path of the public key copy.
 
 ``[sync-vault]``
    What ``sync-vault`` saves: ``/etc`` files and directories, Wi-Fi profile patterns, the shared

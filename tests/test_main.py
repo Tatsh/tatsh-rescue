@@ -13,7 +13,8 @@ from tatsh_rescue.errors import CommandFailed
 from tatsh_rescue.main import main
 from tatsh_rescue.progress import DisplayHandler, status, step
 from tatsh_rescue.rescue import CheckResult, LoadResult
-from tatsh_rescue.secureboot import KeyCheck, PrivateKeyMatch
+from tatsh_rescue.secureboot import KEKAppend, KeyCheck, PrivateKeyMatch
+from tatsh_rescue.sshkey import RescueKey
 from tatsh_rescue.system import Completed
 from tatsh_rescue.vm import SelfTestResult
 
@@ -26,7 +27,7 @@ if TYPE_CHECKING:
     from tatsh_rescue.build import Manifest
     from tatsh_rescue.config import Settings
     from tatsh_rescue.devices import Drive
-    from tatsh_rescue.typing import LsblkDevice
+    from tatsh_rescue.typing import AppendPhase, LsblkDevice
 
 
 def test_help(runner: CliRunner) -> None:
@@ -409,6 +410,45 @@ def test_secureboot_reset(runner: CliRunner, mocker: MockerFixture, tmp_path: Pa
     assert result.exit_code == 0
     assert text in result.output
     assert reset.call_args.kwargs == {'apply': True, 'host': 'name'}
+
+
+@pytest.mark.usefixtures('as_root')
+@pytest.mark.parametrize(('phase', 'after', 'text'), [
+    ('present', None, 'already includes the certificate'),
+    ('rehearsed', None, 'Rehearsal finished. Run with --apply to write.'),
+    ('done', 3000, 'KEK grew from 2000 to 3000 bytes. PCR 7 changed.'),
+])
+def test_secureboot_append_kek(runner: CliRunner, mocker: MockerFixture, tmp_path: Path,
+                               phase: AppendPhase, after: int | None, text: str) -> None:
+    append = mocker.patch('tatsh_rescue.main.append_kek',
+                          return_value=KEKAppend(after=after, before=2000, phase=phase))
+    result = runner.invoke(
+        main, ['secureboot', 'append-kek', '--certificate', 'name',
+               str(tmp_path / 'PK.key')])
+    assert result.exit_code == 0
+    assert text in result.output
+    assert append.call_args.args[1:] == (tmp_path / 'PK.key', 'name')
+    assert append.call_args.kwargs == {'apply': False}
+
+
+@pytest.mark.usefixtures('as_root')
+@pytest.mark.parametrize(('key', 'apply'), [
+    (RescueKey(fingerprint=None, public_key=None, steps=('Create a key.',)), False),
+    (RescueKey(fingerprint='256 SHA256:abc', public_key='ssh-ed25519 AAAA', steps=()), True),
+])
+def test_ssh_key(runner: CliRunner, mocker: MockerFixture, tmp_path: Path, key: RescueKey, *,
+                 apply: bool) -> None:
+    create = mocker.patch('tatsh_rescue.main.create_key', return_value=key)
+    result = runner.invoke(main, ['ssh-key', str(tmp_path), *(['--apply'] if apply else [])])
+    assert result.exit_code == 0
+    assert create.call_args.args[1] == tmp_path
+    assert create.call_args.kwargs == {'apply': apply}
+    if apply:
+        assert result.output == ('ssh-ed25519 AAAA\n256 SHA256:abc\n'
+                                 'Add the public key to ~/.ssh/authorized_keys on each machine.\n')
+    else:
+        assert result.output == ('[dry-run] Create a key.\n'
+                                 'Rehearsal finished. Run with --apply to write.\n')
 
 
 @pytest.mark.usefixtures('as_root')

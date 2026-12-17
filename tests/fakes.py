@@ -319,7 +319,12 @@ class FakeFirmware:
             case ('openssl', 'x509', '-in', crt, '-noout', '-pubkey'):
                 return f'PUB {Path(crt).read_text(encoding="utf-8").removeprefix("CERT:")}\n'
             case ('openssl', 'pkey', '-in', key, '-pubout'):
-                return f'PUB {Path(key).read_text(encoding="utf-8").removeprefix("KEY:")}\n'
+                if not (text := Path(key).read_text(encoding='utf-8')).startswith('KEY:'):
+                    raise CommandFailed(failed, 1)
+                return f'PUB {text.removeprefix("KEY:")}\n'
+            case ('openssl', 'x509', '-inform', 'DER', '-in', der, '-out', crt):
+                Path(crt).write_text(f'CERT:{Path(der).read_bytes().decode().removeprefix("DER:")}',
+                                     encoding='utf-8')
             case ('openssl', 'x509', '-in', crt, '-noout', '-fingerprint', '-sha256'):
                 return 'sha256 Fingerprint=AA:BB\n'
             case ('openssl', 'x509', '-in', crt, '-noout', '-subject'):
@@ -330,7 +335,8 @@ class FakeFirmware:
             case ('openssl', 'x509', '-inform', 'DER', '-in', der, '-noout', '-pubkey'):
                 return f'PUB {Path(der).read_bytes().decode().removeprefix("DER:")}'
             case ('openssl', 'x509', '-inform', 'DER', '-in', der, '-noout', '-subject', *_):
-                return f'subject=CN={Path(der).read_bytes().decode().removeprefix("DER:")}\n'
+                name = Path(der).read_bytes().decode(errors='replace').removeprefix('DER:')
+                return f'subject=CN={name}\n'
             case ('openssl', 'pkey', '-pubin', '-in', pem, '-outform', 'DER', '-out', der):
                 Path(der).write_text(Path(pem).read_text(encoding='utf-8'), encoding='utf-8')
             case ('openssl', 'pkey', '-in', key, '-passin', _, '-pubout', '-outform', _, _, der):

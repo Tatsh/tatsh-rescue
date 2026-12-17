@@ -27,6 +27,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `vault mount`, `vault unmount`, and `vault store-passphrase` manage the vault, with optional
   keyring passphrases.
 - `secureboot keys`, `secureboot reset`, and `secureboot find-keys` manage shared Secure Boot keys.
+- `secureboot append-kek` appends a pinned certificate (the Microsoft KEK 2K CA 2023 by default) to
+  the KEK of a machine with its own PK.
+- `ssh-key` creates the passphrase-protected SSH key of the rescue drive and exports its public
+  key.
 - `rescue load`, `rescue login`, `rescue vault open`, `rescue vault close`, `rescue dig`, and
   `rescue selftest` work in the running rescue system.
 - `vm test` runs a Secure Boot boot test and the self-test in QEMU (OVMF, the default) or

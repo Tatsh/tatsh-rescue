@@ -21,7 +21,8 @@ __all__ = ('APP_NAME', 'CONFIG_DIR', 'CONFIG_PATH', 'STATE_DIR', 'SYSTEM_STATE_D
            'BuildSettings', 'ConfigError', 'DracutSettings', 'DriveSettings', 'ImageSettings',
            'KEKCertificate', 'KeyNames', 'KnownHostsSettings', 'MEIArchive', 'MEIFile',
            'MEISettings', 'PortageSettings', 'QEMUSettings', 'Repository', 'SSHHost',
-           'SecureBootSettings', 'Settings', 'SyncSettings', 'VMSettings', 'load_settings')
+           'SSHKeySettings', 'SecureBootSettings', 'Settings', 'SyncSettings', 'VMSettings',
+           'load_settings')
 
 APP_NAME = 'tatsh-rescue'
 """Application name used for directories.
@@ -374,6 +375,8 @@ class KeyNames(_Model):
 class SecureBootSettings(_Model):
     """Signing of the boot chain and the Secure Boot variables of a machine."""
 
+    append_kek: str = 'microsoft-2023'
+    """Name in :py:attr:`extra_kek` of the certificate ``secureboot append-kek`` adds by default."""
     efi_variables: dict[str, str] = Field(
         default_factory=lambda: {
             'KEK': 'KEK-8be4df61-93ca-11d2-aa0d-00e098032b8c',
@@ -496,6 +499,17 @@ class KnownHostsSettings(_Model):
     """Generated file, installed as ``/etc/ssh/ssh_known_hosts``."""
 
 
+class SSHKeySettings(_Model):
+    """The SSH key the rescue system logs in to other machines with (``ssh-key``)."""
+
+    comment: str = 'tatsh-rescue rescue drive'
+    """Key comment, followed by the year."""
+    name: str = 'id_ed25519'
+    """File name of the key in :py:attr:`ImageSettings.vault_ssh_dir` of the shared directory."""
+    public_copy: ExpandedPath | None = CONFIG_DIR / 'rescue-ssh.pub'
+    """Copy of the public key for ``authorized_keys``, owned by the user who ran ``sudo``."""
+
+
 class QEMUSettings(_Model):
     """The QEMU test machine."""
 
@@ -568,6 +582,8 @@ class Settings(_Model):
     """Portage configuration of the chroot."""
     secure_boot: SecureBootSettings = Field(default_factory=SecureBootSettings)
     """Signing and Secure Boot variables."""
+    ssh_key: SSHKeySettings = Field(default_factory=SSHKeySettings)
+    """SSH key of the rescue drive."""
     sudo: tuple[str, ...] = ('sudo',)
     """Command prefix for steps that need root when not running as root."""
     sync_vault: SyncSettings = Field(alias='sync-vault', default_factory=SyncSettings)
