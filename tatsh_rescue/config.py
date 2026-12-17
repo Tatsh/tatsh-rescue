@@ -504,8 +504,12 @@ class BundleSettings(_Model):
 
     directory: Path = STATE_DIR / 'bundle'
     """Where ``bundle`` writes the program and its record."""
-    python: str = '3.14'
-    """Version of the uv-managed Python the program is built with."""
+    managed_python: bool = False
+    """Build with a Python managed by uv in place of one installed on the system."""
+    patchelf: str = 'patchelf'
+    """The patchelf program that removes run paths from libraries for ``staticx``."""
+    python: str = 'python3'
+    """Python the program is built with, as a uv ``--python`` request (a version or a program)."""
     requirements: tuple[str, ...] = ('pyinstaller', 'staticx')
     """Build tools installed next to the runtime requirements."""
     static: bool = True

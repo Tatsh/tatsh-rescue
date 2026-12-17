@@ -59,6 +59,7 @@ ctypes
 cxxflags
 dashcam
 dataclasses
+datas
 datatable
 datatables
 dbus
@@ -81,6 +82,7 @@ dropin
 drwxr
 dryrun
 dunder
+dynload
 eeyore
 efibootmgr
 efikeys
@@ -107,9 +109,9 @@ fcflags
 fffffffe
 fflags
 flashrom
+flavor
 fmask
 foxundermoon
-flavor
 fsprogs
 fstype
 functools
@@ -160,6 +162,7 @@ libera
 libjsonnet
 libpango
 libsonnet
+libsqlite
 linters
 listvars
 livecd
@@ -230,7 +233,6 @@ numpydoc
 nvdata
 nvme
 ohci
-onefile
 oneline
 oneshot
 openpgp
@@ -244,6 +246,8 @@ partscan
 partuuid
 partuuids
 passin
+patchelf
+pathex
 pathlib
 pavelzw
 pbkdf
@@ -294,6 +298,7 @@ rslave
 rstcheck
 rsyncs
 runlevels
+runpath
 runuser
 rwxr
 sbclaude
@@ -316,7 +321,6 @@ smartctl
 smartmontools
 snapcraft
 soupsieve
-specpath
 sphinxcontrib
 sshfp
 sshfs

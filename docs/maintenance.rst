@@ -49,16 +49,19 @@ The single file
 
 .. code-block:: shell
 
-   uv python install 3.14
    tatsh-rescue bundle
 
-``bundle`` builds this program into one file with PyInstaller, using a Python managed by uv
-(``bundle.python``), and links it statically with ``staticx`` (``bundle.static``). The result
-runs on x86-64 Linux systems without Python or a matching C library, as long as the programs it
-calls are in ``PATH``. It goes to ``bundle.directory`` (``~/.local/state/tatsh-rescue/bundle`` by
-default) with a record of the source it was built from. A rerun with the same source does nothing
-(``--force`` builds again). ``uv python install`` is needed once unless uv downloads Python
-versions itself.
+``bundle`` builds this program into one file with PyInstaller, using the system ``python3``
+(``bundle.python``), and links it statically with ``staticx`` (``bundle.static``). ``staticx``
+refuses libraries with a run path (Gentoo sets one on ``libsqlite3``). ``bundle`` replaces them
+with copies stripped by ``patchelf`` first. The result runs on x86-64 Linux systems without Python
+or a matching C library, as long as the programs it calls are in ``PATH``. It goes to
+``bundle.directory`` (``~/.local/state/tatsh-rescue/bundle`` by default) with a record of the
+source it was built from. A rerun with the same source is skipped (``--force`` builds again).
+
+To build with a Python managed by uv, set ``bundle.managed_python`` to ``true`` and
+``bundle.python`` to a version such as ``3.14``. Install it with ``uv python install`` unless uv
+downloads Python versions itself.
 
 ``sync-vault --apply`` refuses when the file is missing or was built from other source, and
 ``update --sync-vault --apply`` runs ``bundle`` first. Run from the single file, ``sync-vault``

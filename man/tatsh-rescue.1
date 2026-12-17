@@ -234,8 +234,8 @@ extra KEK certificates with their pinned SHA\-256, the certificate \fBsecureboot
 adds, and the EFI variable names.
 .TP
 .B \fB[bundle]\fP
-The single\-file program from \fBtatsh\-rescue bundle\fP: output directory, Python version, build
-tools, static linking, and the uv program.
+The single\-file program from \fBtatsh\-rescue bundle\fP: output directory, Python (system or managed
+by uv), build tools, the patchelf program, static linking, and the uv program.
 .TP
 .B \fB[ssh_key]\fP
 The SSH key of the rescue drive created by \fBtatsh\-rescue ssh\-key\fP: comment, file name, and
@@ -471,19 +471,22 @@ without this program, run \fBtatsh\-rescue/tatsh\-rescue\fP from the vault (see 
 .INDENT 3.5
 .sp
 .EX
-uv python install 3.14
 tatsh\-rescue bundle
 .EE
 .UNINDENT
 .UNINDENT
 .sp
-\fBbundle\fP builds this program into one file with PyInstaller, using a Python managed by uv
-(\fBbundle.python\fP), and links it statically with \fBstaticx\fP (\fBbundle.static\fP). The result
-runs on x86\-64 Linux systems without Python or a matching C library, as long as the programs it
-calls are in \fBPATH\fP\&. It goes to \fBbundle.directory\fP (\fB~/.local/state/tatsh\-rescue/bundle\fP by
-default) with a record of the source it was built from. A rerun with the same source does nothing
-(\fB\-\-force\fP builds again). \fBuv python install\fP is needed once unless uv downloads Python
-versions itself.
+\fBbundle\fP builds this program into one file with PyInstaller, using the system \fBpython3\fP
+(\fBbundle.python\fP), and links it statically with \fBstaticx\fP (\fBbundle.static\fP). \fBstaticx\fP
+refuses libraries with a run path (Gentoo sets one on \fBlibsqlite3\fP). \fBbundle\fP replaces them
+with copies stripped by \fBpatchelf\fP first. The result runs on x86\-64 Linux systems without Python
+or a matching C library, as long as the programs it calls are in \fBPATH\fP\&. It goes to
+\fBbundle.directory\fP (\fB~/.local/state/tatsh\-rescue/bundle\fP by default) with a record of the
+source it was built from. A rerun with the same source is skipped (\fB\-\-force\fP builds again).
+.sp
+To build with a Python managed by uv, set \fBbundle.managed_python\fP to \fBtrue\fP and
+\fBbundle.python\fP to a version such as \fB3.14\fP\&. Install it with \fBuv python install\fP unless uv
+downloads Python versions itself.
 .sp
 \fBsync\-vault \-\-apply\fP refuses when the file is missing or was built from other source, and
 \fBupdate \-\-sync\-vault \-\-apply\fP runs \fBbundle\fP first. Run from the single file, \fBsync\-vault\fP

@@ -65,8 +65,8 @@ Sections
    adds, and the EFI variable names.
 
 ``[bundle]``
-   The single-file program from ``tatsh-rescue bundle``: output directory, Python version, build
-   tools, static linking, and the uv program.
+   The single-file program from ``tatsh-rescue bundle``: output directory, Python (system or managed
+   by uv), build tools, the patchelf program, static linking, and the uv program.
 
 ``[ssh_key]``
    The SSH key of the rescue drive created by ``tatsh-rescue ssh-key``: comment, file name, and
