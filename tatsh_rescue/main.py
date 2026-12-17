@@ -20,7 +20,7 @@ import anyio
 import click
 import niquests
 
-from .build import IMAGE_SETTINGS, build, read_manifest
+from .build import IMAGE_SETTINGS, build, read_manifest, rehearse_build
 from .config import APP_NAME, CONFIG_PATH, ConfigError, Settings, load_settings
 from .devices import Drive, block_devices, find_drive, has_rescue_layout, usb_drives
 from .dig import DigUnsupported, parse_dig, short_answers
@@ -45,10 +45,10 @@ from .system import completed, is_root
 from .update import update
 from .vault import mount_vault, store_passphrase, unmount_vault
 from .vm import boot_and_test
-from .write import attach_test_image, write_drive
+from .write import attach_test_image, rehearse_write, write_drive
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Coroutine, Generator
+    from collections.abc import Callable, Coroutine, Generator, Iterable
 
     from .typing import SettingsSection
 
@@ -285,7 +285,14 @@ async def drives_command(ctx: click.Context) -> None:
         click.echo(f'{mark} {drive.serial}  {drive.device}  {drive.size // 1024**3} GiB  {labels}')
 
 
+def _echo_rehearsal(steps: Iterable[str], action: str) -> None:
+    for line in steps:
+        click.echo(f'[dry-run] {line}')
+    click.echo(f'Rehearsal finished. Run with --apply to {action}.')
+
+
 @main.command('build')
+@click.option('--apply', is_flag=True, help='Build. Otherwise only check and list the steps.')
 @click.option(
     '--fresh', is_flag=True, help='Delete the chroot and output and start from a new stage3.'
 )
@@ -298,18 +305,27 @@ async def drives_command(ctx: click.Context) -> None:
 @click.pass_context
 @_async_command(progress=True)
 async def build_command(
-    ctx: click.Context, work_dir: Path | None = None, *, fresh: bool = False, no_cache: bool = False
+    ctx: click.Context,
+    work_dir: Path | None = None,
+    *,
+    apply: bool = False,
+    fresh: bool = False,
+    no_cache: bool = False,
 ) -> None:
     """
     Build the rescue system and sign it with the recovery key.
 
-    Runs as root (through sudo when started as another user). A later build reuses the chroot.
+    Without --apply, the checks run, the latest stage3 is found, and the steps are listed. Runs as
+    root (through sudo when started as another user). A later build reuses the chroot.
     """
     settings = _settings(ctx, 'build', work_dir=work_dir)
     await _as_root_if_needed(ctx, settings)
     async with cached_session(
         aio=True, app_name=APP_NAME, expire_after=timedelta(minutes=10), no_cache=no_cache
     ) as session:
+        if not apply:
+            _echo_rehearsal(await rehearse_build(settings, session, fresh=fresh), 'build')
+            return
         manifest = await build(settings, session, fresh=fresh)
     click.echo(f'Built {manifest.stage3} with kernel {manifest.kernel}.')
     click.echo(f'Root hash {manifest.root_hash} ({manifest.root_size} bytes).')
@@ -333,22 +349,34 @@ def _check_image_or_drive(drive: str | None, *, image: bool) -> None:
 
 @main.command('write')
 @_DRIVE_ARGUMENT
-@click.option('--image', is_flag=True, help='Write the VirtualBox test image instead of a drive.')
+@click.option('--apply', is_flag=True, help='Write. Otherwise only check and list the steps.')
+@click.option('--image', is_flag=True, help='Write the test image instead of a drive.')
 @click.pass_context
 @_async_command(progress=True)
 async def write_command(
-    ctx: click.Context, drive: str | None = None, *, image: bool = False
+    ctx: click.Context, drive: str | None = None, *, apply: bool = False, image: bool = False
 ) -> None:
     """
     Write the last build to DRIVE (a serial number or a device) or to the test image.
 
     Without DRIVE, the USB drive with the rescue layout is used. A drive with the rescue layout is
     updated and its vault is not changed. Any other drive is erased after its serial number is
-    typed, and a new vault passphrase is prompted for. Runs as root.
+    typed, and a new vault passphrase is prompted for. Without --apply, the drive is checked and
+    the steps are listed. Runs as root.
     """
     _check_image_or_drive(drive, image=image)
     settings = _settings(ctx)
     await _as_root_if_needed(ctx, settings)
+    if not apply:
+        if not image:
+            steps = await rehearse_write(settings, await find_drive(settings.drives, drive))
+        elif not await anyio.Path(settings.vm.test_image).exists():
+            steps = await rehearse_write(settings, None, image=True)
+        else:
+            async with attach_test_image(settings, read_only=True) as found:
+                steps = await rehearse_write(settings, found, image=True)
+        _echo_rehearsal(steps, 'write')
+        return
     if image:
         async with attach_test_image(settings) as found:
             manifest = await write_drive(settings, found, _confirm_erase, image=True)
@@ -362,10 +390,12 @@ async def write_command(
 
 @main.command('sync-vault')
 @_DRIVE_ARGUMENT
-@click.option('-n', '--dry-run', is_flag=True, help='Only list what would be copied.')
+@click.option(
+    '--apply', is_flag=True, help='Copy into the vault. Otherwise only list what would be copied.'
+)
 @click.option(
     '--host-files-dir',
-    help='Directory saved under <host>/stuff (sync.host_files_vault_dir) in the vault.',
+    help='Directory saved under <host>/stuff (sync-vault.host_files_vault_dir) in the vault.',
     type=click.Path(file_okay=False, path_type=Path),
 )
 @click.option(
@@ -373,7 +403,7 @@ async def write_command(
     help='Directory merged into the vault root (shared keys).',
     type=click.Path(file_okay=False, path_type=Path),
 )
-@click.option('--image', is_flag=True, help='Save into the vault of the VirtualBox test image.')
+@click.option('--image', is_flag=True, help='Save into the vault of the test image.')
 @click.option('--wallet-user', help='Desktop user whose KWallet has the Wi-Fi passwords.')
 @click.pass_context
 @_async_command(progress=True)
@@ -384,26 +414,30 @@ async def sync_vault_command(
     shared_dir: Path | None = None,
     wallet_user: str | None = None,
     *,
-    dry_run: bool = False,
+    apply: bool = False,
     image: bool = False,
 ) -> None:
     """
     Save the recovery material of this machine into the vault of DRIVE or of the test image.
 
     LUKS headers, partition tables, Secure Boot variables, the etckeeper history, SSH host keys,
-    selected /etc files, and Wi-Fi profiles are copied. Files in the vault are never deleted. Runs
-    as root.
+    selected /etc files, and Wi-Fi profiles are copied. Files in the vault are never deleted.
+    Without --apply, the vault is opened read-only and the changes are only listed. Runs as root.
     """
     settings = _settings(
-        ctx, 'sync', host_files_dir=host_files_dir, shared_dir=shared_dir, wallet_user=wallet_user
+        ctx,
+        'sync_vault',
+        host_files_dir=host_files_dir,
+        shared_dir=shared_dir,
+        wallet_user=wallet_user,
     )
     _check_image_or_drive(drive, image=image)
     await _as_root_if_needed(ctx, settings)
     if image:
-        async with attach_test_image(settings) as found:
-            await sync_vault(settings, found, dry_run=dry_run)
+        async with attach_test_image(settings, read_only=not apply) as found:
+            await sync_vault(settings, found, apply=apply)
     else:
-        await sync_vault(settings, await find_drive(settings.drives, drive), dry_run=dry_run)
+        await sync_vault(settings, await find_drive(settings.drives, drive), apply=apply)
 
 
 @main.command('known-hosts')
@@ -425,10 +459,11 @@ async def known_hosts_command(ctx: click.Context, source: Path) -> None:
 
 @main.command('update')
 @_DRIVE_ARGUMENT
+@click.option('--apply', is_flag=True, help='Build and write. Otherwise each step rehearses.')
 @click.option(
     '--fresh', is_flag=True, help='Delete the chroot and output and start from a new stage3.'
 )
-@click.option('--image', is_flag=True, help='Write the VirtualBox test image instead of a drive.')
+@click.option('--image', is_flag=True, help='Write the test image instead of a drive.')
 @click.option('--skip-build', is_flag=True, help='Write the last build without building.')
 @click.option('--sync-vault', 'sync_', is_flag=True, help='Also save this machine into the vault.')
 @click.pass_context
@@ -437,6 +472,7 @@ async def update_command(
     ctx: click.Context,
     drive: str | None = None,
     *,
+    apply: bool = False,
     fresh: bool = False,
     image: bool = False,
     skip_build: bool = False,
@@ -445,19 +481,23 @@ async def update_command(
     """
     Build, then write DRIVE (by default the USB drive with the rescue layout) or the test image.
 
-    The test machine is powered off first. Steps that need root run through sudo.
+    The test machine is powered off first. Steps that need root run through sudo. Without
+    --apply, each step rehearses.
     """
     _check_image_or_drive(drive, image=image)
     serial = await update(
         _settings(ctx),
         drive,
+        apply=apply,
         debug=ctx.find_root().params['debug'],
         fresh=fresh,
         image=image,
         skip_build=skip_build,
         sync=sync_,
     )
-    click.echo(f'Updated {serial}.')
+    click.echo(
+        f'Updated {serial}.' if apply else f'Rehearsal of {serial} finished. Run with --apply.'
+    )
 
 
 @main.group('vault')
@@ -562,7 +602,9 @@ async def secureboot_keys_command(
     """
     settings = _settings(ctx)
     await _as_root_if_needed(ctx, settings)
-    for check in await generate_keys(settings, directory or settings.sync.shared_dir, apply=apply):
+    for check in await generate_keys(
+        settings, directory or settings.sync_vault.shared_dir, apply=apply
+    ):
         click.echo(f'{check.path}: {check.subject} ({check.fingerprint})')
     if not apply:
         click.echo('Rehearsal finished. Run with --apply to create the keys.')

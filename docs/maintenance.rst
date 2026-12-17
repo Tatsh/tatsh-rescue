@@ -7,11 +7,16 @@ Updating the drive
 .. code-block:: shell
 
    tatsh-rescue update
+   tatsh-rescue update --apply
 
-``update`` powers off the test machine, builds, and writes the rescue drive. A drive with the
-rescue layout is updated in place. The root and verity partitions are rewritten only when they do
-not verify against the new build, and the EFI system partition is synchronised file by file. The
-vault is not changed. Add ``--sync-vault`` to also save this machine into the vault, and
+``build``, ``write``, ``sync-vault``, and ``update`` rehearse unless ``--apply`` is given. A
+rehearsal runs the checks and lists the steps (lines starting with ``[dry-run]``) without changing
+the drive, the test image, or the build directory. ``update`` passes ``--apply`` on to each step.
+
+``update --apply`` powers off the test machine, builds, and writes the rescue drive. A drive with
+the rescue layout is updated in place. The root and verity partitions are rewritten only when they
+do not verify against the new build, and the EFI system partition is synchronised file by file.
+The vault is not changed. Add ``--sync-vault`` to also save this machine into the vault, and
 ``--skip-build`` to write the last build again. Partitions of the drive that the desktop mounted
 are unmounted with ``udisksctl`` before the drive is written.
 
@@ -25,22 +30,23 @@ Saving a machine into the vault
 .. code-block:: shell
 
    tatsh-rescue sync-vault
-   tatsh-rescue sync-vault --dry-run
+   tatsh-rescue sync-vault --apply
 
 ``sync-vault`` copies LUKS headers, partition tables, Secure Boot variables, the etckeeper history,
 SSH host keys, selected ``/etc`` files, Wi-Fi profiles, the shared keys, and the source of this
-program with its settings. ``sync.host_files_dir`` goes to ``<host>/stuff/``
-(``sync.host_files_vault_dir``) with its file modes. Files in ``/etc`` are saved under
-``<host>/etc/`` with the names in ``sync.etc_files`` (``kernel/cmdline`` as ``cmdline``,
+program with its settings. ``sync-vault.host_files_dir`` goes to ``<host>/stuff/``
+(``sync-vault.host_files_vault_dir``) with its file modes. Files in ``/etc`` are saved under
+``<host>/etc/`` with the names in ``sync-vault.etc_files`` (``kernel/cmdline`` as ``cmdline``,
 ``zfs/zpool.cache`` as ``zpool.cache``). Files in the vault are never deleted. The changes are
-listed on the terminal. ``--dry-run`` opens the vault read-only and lists what would be copied.
+listed on the terminal. Without ``--apply``, the vault is opened read-only and the files that
+would be copied are listed.
 
 Run ``sync-vault`` on each machine whose recovery material belongs in the vault. On a machine
 without this program, the vault includes its source (``tatsh-rescue/`` in the vault, see the vault
 README).
 
 Wi-Fi passwords stored in KWallet are read from the wallet of the user who ran ``sudo`` (or
-``sync.wallet_user``) and written into the vault copies only.
+``sync-vault.wallet_user``) and written into the vault copies only.
 
 Mounting the vault on a running machine
 ---------------------------------------

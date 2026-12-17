@@ -31,7 +31,7 @@ def _fake_lookup(*args: str, **kwargs: object) -> str:
 async def test_collect(mocker: MockerFixture, aliased: Settings, tmp_path: Path) -> None:
     mocker.patch('tatsh_rescue.knownhosts.output', side_effect=_fake_lookup)
     mocker.patch('tatsh_rescue.knownhosts.os.uname').return_value.nodename = 'this-host'
-    ssh_dir = aliased.sync.ssh_dir
+    ssh_dir = aliased.sync_vault.ssh_dir
     ssh_dir.mkdir()
     (ssh_dir / 'ssh_host_ed25519_key.pub').write_text('ssh-ed25519 AAAAT root@this-host\n')
     lines = await collect_known_hosts(aliased, tmp_path / 'known_hosts')

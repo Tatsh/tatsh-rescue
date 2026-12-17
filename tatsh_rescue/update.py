@@ -26,7 +26,7 @@ class StepFailed(RescueError):
     """Raised when a step of an update exits with a non-zero status."""
 
 
-async def unmount_automounted(drive: Drive) -> None:
+async def unmount_automounted(drive: Drive, *, apply: bool = True) -> None:
     """
     Unmount what is mounted on a drive with ``udisksctl`` (as the user who mounted it).
 
@@ -34,14 +34,19 @@ async def unmount_automounted(drive: Drive) -> None:
     ----------
     drive : Drive
         The drive.
+    apply : bool
+        Unmount. Otherwise only log what would be unmounted.
     """
     for device in drive.mounted:
+        if not apply:
+            log.info('Would unmount `%s` (automounted) with udisksctl.', device)
+            continue
         log.info('Unmounting `%s` (automounted).', device)
         await run('udisksctl', 'unmount', '--block-device', str(device), interactive=True)
 
 
 def update_steps(
-    target: Sequence[str], *, fresh: bool, skip_build: bool, sync: bool
+    target: Sequence[str], *, apply: bool, fresh: bool, skip_build: bool, sync: bool
 ) -> list[tuple[str, ...]]:
     """
     List the commands an update runs.
@@ -51,6 +56,8 @@ def update_steps(
     target : Sequence[str]
         Arguments that select the drive of the ``write`` and ``sync-vault`` steps (a device, or
         ``--image`` for the test image).
+    apply : bool
+        Pass ``--apply`` to each command. Otherwise each command rehearses.
     fresh : bool
         Start the build from a new stage3.
     skip_build : bool
@@ -63,10 +70,11 @@ def update_steps(
     list[tuple[str, ...]]
         Arguments of each ``tatsh-rescue`` command.
     """
+    applied = ('--apply',) if apply else ()
     return [
-        *(() if skip_build else (('build', *(('--fresh',) if fresh else ())),)),
-        ('write', *target),
-        *((('sync-vault', *target),) if sync else ()),
+        *(() if skip_build else (('build', *(('--fresh',) if fresh else ()), *applied),)),
+        ('write', *target, *applied),
+        *((('sync-vault', *target, *applied),) if sync else ()),
     ]
 
 
@@ -74,6 +82,7 @@ async def update(
     settings: Settings,
     selector: str | None = None,
     *,
+    apply: bool = False,
     debug: bool = False,
     fresh: bool = False,
     image: bool = False,
@@ -85,7 +94,8 @@ async def update(
 
     The test machine is powered off first. Each step runs as root through
     :py:func:`~tatsh_rescue.privilege.run_as_root`. Before the drive is written, the partitions
-    the desktop mounted on it are unmounted with ``udisksctl``.
+    the desktop mounted on it are unmounted with ``udisksctl``. Without ``apply``, each step
+    rehearses, and the test machine and the mounted partitions are not changed.
 
     Parameters
     ----------
@@ -94,6 +104,8 @@ async def update(
     selector : str | None
         Serial number or device of the drive (see :py:func:`~tatsh_rescue.devices.find_drive`).
         Ignored with ``image``.
+    apply : bool
+        Build and write. Otherwise each step rehearses.
     debug : bool
         Enable debug logging in the steps.
     fresh : bool
@@ -122,11 +134,13 @@ async def update(
     else:
         drive = await find_drive(settings.drives, selector)
         serial, target = drive.serial, (str(drive.device),)
-    if not is_root():
+    if not apply:
+        log.info('Would power off the test machine if it is on.')
+    elif not is_root():
         await power_off(settings)
-    for step in update_steps(target, fresh=fresh, skip_build=skip_build, sync=sync):
+    for step in update_steps(target, apply=apply, fresh=fresh, skip_build=skip_build, sync=sync):
         if step[0] == 'write' and drive is not None:
-            await unmount_automounted(await describe(drive.device, drive.serial))
+            await unmount_automounted(await describe(drive.device, drive.serial), apply=apply)
         log.info('Running `tatsh-rescue %s`.', ' '.join(step))
         if status := await run_as_root(settings, step, debug=debug):
             msg = f'`tatsh-rescue {" ".join(step)}` exited with status {status}.'

@@ -113,7 +113,7 @@ async def _efivars(settings: Settings, host: Path) -> None:
 
 
 async def _etc(settings: Settings, host: Path) -> None:
-    sync = settings.sync
+    sync = settings.sync_vault
     etc = sync.etc_dir
     if await anyio.Path(etc / '.git').is_dir():
         await run('git', '-C', str(etc), 'bundle', 'create', str(host / 'etc.bundle'), '--all')
@@ -132,7 +132,7 @@ async def _etc(settings: Settings, host: Path) -> None:
 async def _wifi(settings: Settings, stage_dir: Path) -> None:
     wifi = anyio.Path(stage_dir / 'wifi')
     await wifi.mkdir(mode=0o700, parents=True, exist_ok=True)
-    sync = settings.sync
+    sync = settings.sync_vault
     async for profile in anyio.Path(sync.networkmanager_dir).glob('*.nmconnection'):
         lines = (await profile.read_text(encoding='utf-8')).splitlines()
         name = next((line.split('=', 1)[1] for line in lines if line.startswith('id=')), '')
@@ -207,7 +207,7 @@ async def _rsync(source: str, dest: str, *extra: str, dry_run: bool) -> None:
     )
 
 
-async def sync_vault(settings: Settings, drive: Drive, *, dry_run: bool = False) -> None:
+async def sync_vault(settings: Settings, drive: Drive, *, apply: bool = False) -> None:
     """
     Copy the recovery material of this machine into the vault. Files in the vault are never deleted.
 
@@ -223,14 +223,15 @@ async def sync_vault(settings: Settings, drive: Drive, *, dry_run: bool = False)
         Settings.
     drive : Drive
         The rescue drive.
-    dry_run : bool
-        Open the vault read-only and only list what would change.
+    apply : bool
+        Copy into the vault. Otherwise the vault is opened read-only and the changes are only
+        listed.
     """
     target = settings.drives.vault_mount
     was_mounted = await is_mounted(target)
     with private_umask():
-        await _sync(settings, drive, target, dry_run=dry_run, was_mounted=was_mounted)
-    if dry_run:
+        await _sync(settings, drive, target, dry_run=not apply, was_mounted=was_mounted)
+    if not apply:
         log.info('Lines starting with `>` or `c` would be copied (dry run).')
 
 
@@ -255,7 +256,7 @@ async def _copy_into_vault(
     settings: Settings, stage_dir: Path, target: Path, *, dry_run: bool
 ) -> None:
     await _rsync(f'{stage_dir}/', f'{target}/', _RSYNC_MODES, dry_run=dry_run)
-    sync = settings.sync
+    sync = settings.sync_vault
     if await anyio.Path(sync.shared_dir).is_dir():
         await _rsync(f'{sync.shared_dir}/', f'{target}/', _RSYNC_MODES, dry_run=dry_run)
     if sync.host_files_dir is not None and await anyio.Path(sync.host_files_dir).is_dir():

@@ -47,6 +47,7 @@ __all__ = (
     'latest_stage3',
     'read_bash_scripts',
     'read_manifest',
+    'rehearse_build',
     'runtime_requirements',
     'sha256',
     'signer_subject',
@@ -886,6 +887,112 @@ async def _sums(settings: Settings) -> None:
     )
 
 
+async def _check_and_find_stage3(
+    settings: Settings, session: niquests.AsyncSession, tmp: Path, gnupg_home: Path
+) -> tuple[str, list[str], str]:
+    with step('Check the tools, the signing key, the bash scripts, and the Intel ME archives'):
+        check_tools(REQUIRED_TOOLS)
+        subject = await signer_subject(settings)
+        log.info('Signing with %s.', subject)
+        bash_scripts = await read_bash_scripts(settings)
+        await check_mei_archives(settings)
+    await anyio.Path(gnupg_home).mkdir(mode=0o700)
+    with step('Find the latest stage3'):
+        await output(
+            'gpg',
+            '--batch',
+            '--quiet',
+            '--import',
+            str(settings.build.release_keyring),
+            env={'GNUPGHOME': str(gnupg_home)},
+            quiet=True,
+        )
+        stage3 = await latest_stage3(settings, session, gnupg_home, tmp)
+        log.info('The latest stage3 is %s.', stage3)
+    return subject, bash_scripts, stage3
+
+
+async def rehearse_build(
+    settings: Settings, session: niquests.AsyncSession, *, fresh: bool = False
+) -> list[str]:
+    """
+    Run the checks of a build and describe its steps without changing anything.
+
+    The tools, the signing key, the bash scripts, and the Intel ME archives are checked, and the
+    latest stage3 is found and its signature verified. Must run as root.
+
+    Parameters
+    ----------
+    settings : Settings
+        Settings.
+    session : niquests.AsyncSession
+        HTTP session for the stage3 list (may cache).
+    fresh : bool
+        Describe a build that starts from a new stage3.
+
+    Returns
+    -------
+    list[str]
+        The steps a build would run.
+
+    Raises
+    ------
+    BuildError
+        If a tool, the signing key, a bash script, an Intel ME archive, or the stage3 list is
+        missing or does not verify.
+    """  # ruff: ignore[docstring-extraneous-exception]
+    build_settings = settings.build
+    async with anyio.TemporaryDirectory() as tmp_name:
+        tmp = Path(tmp_name)
+        subject, _, stage3 = await _check_and_find_stage3(settings, session, tmp, tmp / 'gnupg')
+    marker = anyio.Path(build_settings.chroot) / _STAGE3_MARKER
+    have = (
+        None
+        if fresh or not await marker.is_file()
+        else (await marker.read_text(encoding='utf-8')).strip()
+    )
+    if have is not None and not have.startswith(f'stage3-{build_settings.stage3_flavour}-'):
+        log.warning(
+            'The chroot is from %s, not %s. Applying needs --fresh.',
+            have,
+            build_settings.stage3_flavour,
+        )
+    portage = settings.portage
+    repositories = ', '.join(r.name for r in portage.repositories)
+    synced = f', then sync {repositories}' if repositories else ''
+    mei = f', with the Intel ME tools from {d}' if (d := settings.mei.directory) else ''
+    delete = (
+        f'Delete {build_settings.chroot} and {build_settings.out_dir} (refused while anything is '
+        'mounted under the chroot).'
+    )
+    chroot = (
+        f'Update the existing chroot ({have}).'
+        if have is not None
+        else f'Download and verify {stage3}, then extract it to {build_settings.chroot}.'
+    )
+    return [
+        *((delete,) if fresh else ()),
+        chroot,
+        f'Configure Portage and dracut in the chroot, and run emerge-webrsync and getuto{synced}.',
+        (
+            'Emerge @world with --getbinpkg --update --deep --newuse: '
+            f'{" ".join(sorted(set(portage.packages)))}.'
+        ),
+        (
+            f'Configure the rescue system (hostname {settings.image.hostname}, systemd services, '
+            f'bash settings and scripts, SSH settings and known hosts, and this program){mei}.'
+        ),
+        (
+            'Build the initrd with dracut, the root image with mksquashfs and veritysetup, and '
+            f'the unified kernel image with ukify, signed with {subject}.'
+        ),
+        (
+            'Write root.squashfs, verity.img, esp/, manifest.json, and SHA256SUMS to '
+            f'{build_settings.out_dir}.'
+        ),
+    ]
+
+
 async def build(
     settings: Settings, session: niquests.AsyncSession, *, fresh: bool = False
 ) -> Manifest:
@@ -914,28 +1021,12 @@ async def build(
         If a tool, the signing key, a bash script, an Intel ME archive, the stage3, or a built file
         is missing or does not verify.
     """  # ruff: ignore[docstring-extraneous-exception]
-    with step('Check the tools, the signing key, the bash scripts, and the Intel ME archives'):
-        check_tools(REQUIRED_TOOLS)
-        subject = await signer_subject(settings)
-        log.info('Signing with %s.', subject)
-        bash_scripts = await read_bash_scripts(settings)
-        await check_mei_archives(settings)
     async with anyio.TemporaryDirectory() as tmp_name:
         tmp = Path(tmp_name)
         gnupg_home = tmp / 'gnupg'
-        await anyio.Path(gnupg_home).mkdir(mode=0o700)
-        with step('Find the latest stage3'):
-            await output(
-                'gpg',
-                '--batch',
-                '--quiet',
-                '--import',
-                str(settings.build.release_keyring),
-                env={'GNUPGHOME': str(gnupg_home)},
-                quiet=True,
-            )
-            stage3 = await latest_stage3(settings, session, gnupg_home, tmp)
-            log.info('The latest stage3 is %s.', stage3)
+        subject, bash_scripts, stage3 = await _check_and_find_stage3(
+            settings, session, tmp, gnupg_home
+        )
         with step('Prepare the chroot'):
             have = await _stage3(settings, stage3, gnupg_home, fresh=fresh)
             await _configure_portage(settings)

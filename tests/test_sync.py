@@ -40,7 +40,7 @@ def _prepare_machine(settings: Settings) -> None:
     efivars = settings.secure_boot.efivars_dir
     efivars.mkdir()
     (efivars / 'PK-8be4df61-93ca-11d2-aa0d-00e098032b8c').write_bytes(b'\x07\x00\x00\x00pk')
-    sync = settings.sync
+    sync = settings.sync_vault
     etc = sync.etc_dir
     (etc / '.git').mkdir(parents=True)
     (etc / 'kernel').mkdir()
@@ -74,7 +74,7 @@ async def test_stage(
     wallet: bool,
 ) -> None:
     caplog.set_level('INFO')
-    settings = settings.updated('sync', wifi_patterns=('HOME', 'oth*'))
+    settings = settings.updated('sync_vault', wifi_patterns=('HOME', 'oth*'))
     _prepare_machine(settings)
     monkeypatch.setenv('SUDO_USER', 'user')
     mocker.patch('tatsh_rescue.sync.os.uname').return_value.nodename = 'this-host'
@@ -104,7 +104,7 @@ async def test_stage(
     assert (tool / 'src' / 'tatsh_rescue' / 'main.py').exists()
     assert not list(tool.rglob('__pycache__'))
     assert 'pydantic' in (tool / 'requirements.txt').read_text()
-    assert json.loads((tool / 'settings.json').read_text())['sync']['wifi_patterns'] == [
+    assert json.loads((tool / 'settings.json').read_text())['sync-vault']['wifi_patterns'] == [
         'HOME',
         'oth*',
     ]
@@ -133,7 +133,7 @@ async def test_stage_without_luks(
     mocker.patch('tatsh_rescue.sync.output', side_effect=no_luks)
     mocker.patch('tatsh_rescue.sync.run')
     fill = mocker.patch('tatsh_rescue.sync.fill_profile')
-    settings = settings.updated('sync', wallet_user='root')
+    settings = settings.updated('sync_vault', wallet_user='root')
     stage_dir = tmp_path / 'stage'
     stage_dir.mkdir()
     await stage(settings, drive, stage_dir)
@@ -164,15 +164,15 @@ async def test_sync_vault(
     shared: bool,
 ) -> None:
     if shared:
-        settings.sync.shared_dir.mkdir(parents=True)
+        settings.sync_vault.shared_dir.mkdir(parents=True)
     match host_files:
         case 'parent':
-            settings = settings.updated('sync', host_files_dir=tmp_path)
+            settings = settings.updated('sync_vault', host_files_dir=tmp_path)
         case 'other':
             (tmp_path / 'files').mkdir()
-            settings = settings.updated('sync', host_files_dir=tmp_path / 'files')
+            settings = settings.updated('sync_vault', host_files_dir=tmp_path / 'files')
         case 'missing':
-            settings = settings.updated('sync', host_files_dir=tmp_path / 'missing')
+            settings = settings.updated('sync_vault', host_files_dir=tmp_path / 'missing')
         case _:
             pass
     mocker.patch('tatsh_rescue.sync.os.uname').return_value.nodename = 'this-host'
@@ -182,7 +182,7 @@ async def test_sync_vault(
     unmount = mocker.patch('tatsh_rescue.sync.unmount_vault')
     run = mocker.patch('tatsh_rescue.sync.run')
     mocker.patch('anyio.Path.mkdir')
-    await sync_vault(settings, drive, dry_run=dry_run)
+    await sync_vault(settings, drive, apply=not dry_run)
     assert mount.call_args.kwargs == {'read_only': dry_run}
     calls = [c for c in run.call_args_list if c.args[0] == 'rsync']
     assert len(calls) == rsyncs

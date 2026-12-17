@@ -12,6 +12,7 @@ from tatsh_rescue.write import (
     WriteError,
     attach_test_image,
     partition_script,
+    rehearse_write,
     sync_esp,
     write_drive,
 )
@@ -238,3 +239,60 @@ async def test_attach_test_image(
     assert image.read_bytes().startswith(b'marker')
     assert image.stat().st_size == 4096
     assert image.stat().st_mode & 0o777 == 0o600
+
+
+async def test_attach_test_image_read_only(
+    mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch, settings: Settings, drive: Drive
+) -> None:
+    monkeypatch.setenv('SUDO_UID', '1000')
+    monkeypatch.setenv('SUDO_GID', '1000')
+    image = settings.vm.test_image
+    image.write_bytes(b'image')
+    image.chmod(0o644)
+    output = mocker.patch('tatsh_rescue.write.output', side_effect=['', '/dev/loop7\n'])
+    mocker.patch('tatsh_rescue.write.describe', return_value=drive)
+    run = mocker.patch('tatsh_rescue.write.run')
+    async with attach_test_image(settings, read_only=True) as found:
+        assert found is drive
+    assert output.call_args.args[:2] == ('losetup', '--read-only')
+    assert [c.args[0] for c in run.call_args_list] == ['udevadm', 'losetup']
+    assert image.stat().st_mode & 0o777 == 0o644
+    assert image.read_bytes() == b'image'
+
+
+@pytest.mark.parametrize('current', [True, False])
+async def test_rehearse_write_update(
+    mocker: MockerFixture, built: Settings, drive: Drive, *, current: bool
+) -> None:
+    mocker.patch('tatsh_rescue.write.output', side_effect=_output(uuids=CURRENT_UUIDS))
+    mocker.patch('tatsh_rescue.write.succeeds', return_value=current)
+    run = mocker.patch('tatsh_rescue.write.run')
+    steps = await rehearse_write(built, drive)
+    run.assert_not_called()
+    assert ('already match root hash' in steps[0]) is current
+    assert steps[0].startswith('Root /dev/sdb2' if current else 'Write root.squashfs')
+    assert steps[2] == 'The vault /dev/sdb4 is not changed.'
+    assert steps[-1].startswith('Then check the root')
+
+
+async def test_rehearse_write_blank_drive(
+    mocker: MockerFixture, built: Settings, drive: Drive
+) -> None:
+    run = mocker.patch('tatsh_rescue.write.run')
+    steps = await rehearse_write(built, replace(drive, partitions={}))
+    run.assert_not_called()
+    assert steps[0] == 'Erase /dev/sdb after its serial number SERIAL1 is typed.'
+    assert 'rescue-root 8192 MiB (PARTUUID 01234567-' in steps[1]
+
+
+async def test_rehearse_write_missing_image(built: Settings) -> None:
+    steps = await rehearse_write(built, None, image=True)
+    image = built.vm.test_image
+    assert steps[0].startswith(f'Create {image} (')
+    assert steps[1] == f'Erase {image} after its serial number test-image is typed.'
+    assert not image.exists()
+
+
+async def test_rehearse_write_refuses(built: Settings, drive: Drive) -> None:
+    with pytest.raises(WriteError, match='Unmount'):
+        await rehearse_write(built, replace(drive, mounted=(Path('/dev/sdb1'),)))

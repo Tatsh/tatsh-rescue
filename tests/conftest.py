@@ -76,7 +76,7 @@ def settings(tmp_path: Path) -> Settings:
             'signing_certificate': tmp_path / 'keys' / 'recovery-db' / 'db.crt',
             'signing_key': tmp_path / 'keys' / 'recovery-db' / 'db.key',
         },
-        'sync': {
+        'sync-vault': {
             'etc_dir': tmp_path / 'etc',
             'networkmanager_dir': tmp_path / 'nm',
             'shared_dir': tmp_path / 'keys',

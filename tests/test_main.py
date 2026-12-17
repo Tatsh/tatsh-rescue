@@ -170,12 +170,56 @@ def test_build(
 ) -> None:
     build = mocker.patch('tatsh_rescue.main.build', return_value=manifest)
     result = runner.invoke(
-        main, ['build', '--fresh', '--no-cache', '--work-dir', str(tmp_path / 'w')]
+        main, ['build', '--apply', '--fresh', '--no-cache', '--work-dir', str(tmp_path / 'w')]
     )
     assert result.exit_code == 0
     assert 'Built stage3-amd64-systemd' in result.output
     assert f'Output is in {tmp_path / "w" / "out"}.' in result.output
     assert build.call_args.kwargs == {'fresh': True}
+
+
+@pytest.mark.usefixtures('as_root')
+def test_build_rehearsal(runner: CliRunner, mocker: MockerFixture) -> None:
+    rehearse = mocker.patch('tatsh_rescue.main.rehearse_build', return_value=['One.', 'Two.'])
+    build = mocker.patch('tatsh_rescue.main.build')
+    result = runner.invoke(main, ['build', '--fresh'])
+    assert result.exit_code == 0
+    assert result.output == (
+        '[dry-run] One.\n[dry-run] Two.\nRehearsal finished. Run with --apply to build.\n'
+    )
+    assert rehearse.call_args.kwargs == {'fresh': True}
+    build.assert_not_called()
+
+
+@pytest.mark.usefixtures('as_root')
+@pytest.mark.parametrize(
+    ('args', 'exists'), [(['SERIAL1'], True), (['--image'], True), (['--image'], False)]
+)
+def test_write_rehearsal(
+    runner: CliRunner,
+    mocker: MockerFixture,
+    drive: Drive,
+    isolated_config: Path,
+    tmp_path: Path,
+    args: list[str],
+    *,
+    exists: bool,
+) -> None:
+    image = tmp_path / 'test.img'
+    isolated_config.write_text(f'[vm]\ntest_image = "{image}"\n', encoding='utf-8')
+    if exists:
+        image.touch()
+    mocker.patch('tatsh_rescue.main.find_drive', return_value=drive)
+    attach = mocker.patch('tatsh_rescue.main.attach_test_image')
+    attach.return_value.__aenter__.return_value = drive
+    rehearse = mocker.patch('tatsh_rescue.main.rehearse_write', return_value=['One.'])
+    write = mocker.patch('tatsh_rescue.main.write_drive')
+    result = runner.invoke(main, ['write', *args])
+    assert result.exit_code == 0
+    assert result.output == '[dry-run] One.\nRehearsal finished. Run with --apply to write.\n'
+    assert rehearse.call_args.args[1] is (drive if exists else None)
+    assert attach.called is (args == ['--image'] and exists)
+    write.assert_not_called()
 
 
 @pytest.mark.usefixtures('as_root')
@@ -192,7 +236,7 @@ def test_progress_display(runner: CliRunner, mocker: MockerFixture, manifest: Ma
         return manifest
 
     mocker.patch('tatsh_rescue.main.build', side_effect=fake_build)
-    result = runner.invoke(main, ['build'])
+    result = runner.invoke(main, ['build', '--apply'])
     assert result.exit_code == 0
     assert isinstance(seen[0][0], DisplayHandler)
     assert not any(isinstance(h, DisplayHandler) for h in logging.getLogger().handlers)
@@ -218,7 +262,7 @@ def test_write_drive(
         return manifest
 
     mocker.patch('tatsh_rescue.main.write_drive', side_effect=fake_write)
-    result = runner.invoke(main, ['write', 'SERIAL1'], input=typed)
+    result = runner.invoke(main, ['write', 'SERIAL1', '--apply'], input=typed)
     assert result.exit_code == 0
     assert 'does not have the rescue layout' in result.output
     assert 'SERIAL1 has the build of 2026-12-15T00:00:00Z' in result.output
@@ -231,7 +275,7 @@ def test_write_image(
     attach = mocker.patch('tatsh_rescue.main.attach_test_image')
     attach.return_value.__aenter__.return_value = drive
     write = mocker.patch('tatsh_rescue.main.write_drive', return_value=manifest)
-    result = runner.invoke(main, ['write', '--image'])
+    result = runner.invoke(main, ['write', '--image', '--apply'])
     assert result.exit_code == 0
     assert write.call_args.kwargs == {'image': True}
 
@@ -244,7 +288,6 @@ def test_sync(runner: CliRunner, mocker: MockerFixture, drive: Drive, tmp_path: 
         main,
         [
             'sync-vault',
-            '-n',
             '--shared-dir',
             str(tmp_path),
             '--host-files-dir',
@@ -255,21 +298,24 @@ def test_sync(runner: CliRunner, mocker: MockerFixture, drive: Drive, tmp_path: 
     )
     assert result.exit_code == 0
     settings = sync.call_args.args[0]
-    assert settings.sync.wallet_user == 'user'
-    assert settings.sync.shared_dir == tmp_path
-    assert settings.sync.host_files_dir == tmp_path / 'files'
-    assert sync.call_args.kwargs == {'dry_run': True}
+    assert settings.sync_vault.wallet_user == 'user'
+    assert settings.sync_vault.shared_dir == tmp_path
+    assert settings.sync_vault.host_files_dir == tmp_path / 'files'
+    assert sync.call_args.kwargs == {'apply': False}
 
 
 @pytest.mark.usefixtures('as_root')
-def test_sync_image(runner: CliRunner, mocker: MockerFixture, drive: Drive) -> None:
+@pytest.mark.parametrize('apply', [False, True])
+def test_sync_image(runner: CliRunner, mocker: MockerFixture, drive: Drive, *, apply: bool) -> None:
     attach = mocker.patch('tatsh_rescue.main.attach_test_image')
     attach.return_value.__aenter__.return_value = drive
     find = mocker.patch('tatsh_rescue.main.find_drive')
     sync = mocker.patch('tatsh_rescue.main.sync_vault')
-    result = runner.invoke(main, ['sync-vault', '--image'])
+    result = runner.invoke(main, ['sync-vault', '--image', *(['--apply'] if apply else [])])
     assert result.exit_code == 0
     assert sync.call_args.args[1] is drive
+    assert sync.call_args.kwargs == {'apply': apply}
+    assert attach.call_args.kwargs == {'read_only': not apply}
     find.assert_not_called()
 
 
@@ -282,13 +328,23 @@ def test_known_hosts(runner: CliRunner, mocker: MockerFixture, tmp_path: Path) -
     assert result.output.startswith('Wrote 3 keys to ')
 
 
-def test_update(runner: CliRunner, mocker: MockerFixture) -> None:
+@pytest.mark.parametrize(
+    ('apply', 'message'),
+    [
+        (False, 'Rehearsal of SERIAL1 finished. Run with --apply.\n'),
+        (True, 'Updated SERIAL1.\n'),
+    ],
+)
+def test_update(runner: CliRunner, mocker: MockerFixture, message: str, *, apply: bool) -> None:
     update = mocker.patch('tatsh_rescue.main.update', return_value='SERIAL1')
-    result = runner.invoke(main, ['update', '--fresh', '--sync-vault', '/dev/sdb'])
+    result = runner.invoke(
+        main, ['update', '--fresh', '--sync-vault', '/dev/sdb', *(['--apply'] if apply else [])]
+    )
     assert result.exit_code == 0
-    assert result.output == 'Updated SERIAL1.\n'
+    assert result.output == message
     assert update.call_args.args[1] == '/dev/sdb'
     assert update.call_args.kwargs == {
+        'apply': apply,
         'debug': False,
         'fresh': True,
         'image': False,
@@ -381,7 +437,7 @@ def test_secureboot_keys(runner: CliRunner, mocker: MockerFixture, tmp_path: Pat
     result = runner.invoke(main, ['secureboot', 'keys', '--apply'])
     assert result.exit_code == 0
     assert 'Rehearsal' not in result.output
-    assert generate.call_args.args[1] == generate.call_args.args[0].sync.shared_dir
+    assert generate.call_args.args[1] == generate.call_args.args[0].sync_vault.shared_dir
 
 
 @pytest.mark.usefixtures('as_root')

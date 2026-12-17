@@ -32,6 +32,7 @@ __all__ = (
     'WriteError',
     'attach_test_image',
     'partition_script',
+    'rehearse_write',
     'sync_esp',
     'write_drive',
 )
@@ -256,6 +257,83 @@ async def sync_esp(source: Path, target: Path) -> tuple[list[str], list[str]]:
     return copied, removed
 
 
+async def rehearse_write(
+    settings: Settings, drive: Drive | None, *, image: bool = False
+) -> list[str]:
+    """
+    Run the checks of :py:func:`write_drive` and describe its steps without writing.
+
+    Must run as root.
+
+    Parameters
+    ----------
+    settings : Settings
+        Settings.
+    drive : Drive | None
+        The drive, or :py:data:`None` for a test image that does not exist yet.
+    image : bool
+        The drive is the test image (no size limits).
+
+    Returns
+    -------
+    list[str]
+        The steps writing would run.
+
+    Raises
+    ------
+    BuildError
+        If there is no build to write.
+    WriteError
+        If the drive is unsuitable.
+    """  # ruff: ignore[docstring-extraneous-exception]
+    manifest = await read_manifest(settings)
+    drives = settings.drives
+    out = settings.build.out_dir
+    if drive is not None:
+        _check(settings, drive, image=image)
+    steps: list[str] = []
+    if drive is None:
+        device, serial = str(settings.vm.test_image), TEST_IMAGE_SERIAL
+        steps.append(
+            f'Create {settings.vm.test_image} ({settings.vm.test_image_size} bytes, sparse, mode '
+            '0600) and attach it as a loop device.'
+        )
+    else:
+        device, serial = str(drive.device), drive.serial
+    if drive is None or not has_rescue_layout(drive, drives):
+        steps += [
+            f'Erase {device} after its serial number {serial} is typed.',
+            (
+                f'Partition {device} with GPT: {drives.esp_label} {drives.esp_size_mib} MiB, '
+                f'{drives.root_label} {drives.root_size_mib} MiB (PARTUUID {manifest.root_uuid}), '
+                f'{drives.verity_label} {drives.verity_size_mib} MiB (PARTUUID '
+                f'{manifest.verity_uuid}), and {drives.vault_label} with the rest.'
+            ),
+            (
+                'Create the FAT32 ESP, and the vault with LUKS2 (argon2id, the passphrase is '
+                'prompted for twice) and btrfs.'
+            ),
+            f'Write root.squashfs and verity.img from {out}.',
+            f'Copy {out / "esp"} to the ESP.',
+        ]
+    else:
+        root, verity = _root_and_verity(settings, drive)
+        steps += [
+            f'Root {root} and verity {verity} already match root hash {manifest.root_hash}.'
+            if await _root_is_current(settings, drive, manifest)
+            else (
+                f'Write root.squashfs and verity.img from {out} to {root} and {verity}, and set '
+                f'their PARTUUIDs to {manifest.root_uuid} and {manifest.verity_uuid}.'
+            ),
+            f'Synchronise {drive.partition(drives.esp_label)} with {out / "esp"} file by file.',
+            f'The vault {drive.partition(drives.vault_label)} is not changed.',
+        ]
+    return [
+        *steps,
+        'Then check the root against the root hash and the ESP files against the build.',
+    ]
+
+
 async def write_drive(
     settings: Settings, drive: Drive, confirm_erase: Callable[[Drive], bool], *, image: bool = False
 ) -> Manifest:
@@ -327,7 +405,9 @@ async def write_drive(
 
 
 @asynccontextmanager
-async def attach_test_image(settings: Settings) -> AsyncGenerator[Drive]:
+async def attach_test_image(
+    settings: Settings, *, read_only: bool = False
+) -> AsyncGenerator[Drive]:
     """
     Attach the test image (created sparse if missing) as a loop device.
 
@@ -337,6 +417,8 @@ async def attach_test_image(settings: Settings) -> AsyncGenerator[Drive]:
     ----------
     settings : Settings
         Settings with the image path and size.
+    read_only : bool
+        Attach an existing image read-only, without changing the image or its directory.
 
     Yields
     ------
@@ -349,27 +431,37 @@ async def attach_test_image(settings: Settings) -> AsyncGenerator[Drive]:
         If the loop device is not found after it is attached.
     """  # ruff: ignore[docstring-extraneous-exception]
     image = anyio.Path(settings.vm.test_image)
-    await image.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    await image.parent.chmod(0o700)
     owner = (
         f'{uid}:{gid}'
-        if (uid := os.environ.get('SUDO_UID')) and (gid := os.environ.get('SUDO_GID'))
+        if not read_only
+        and (uid := os.environ.get('SUDO_UID'))
+        and (gid := os.environ.get('SUDO_GID'))
         else None
     )
-    if owner:
-        await run('chown', owner, str(image.parent))
-    if not await image.exists():
-        log.info('Creating `%s`.', settings.vm.test_image)
-        async with await anyio.open_file(settings.vm.test_image, 'wb') as f:
-            await f.truncate(settings.vm.test_image_size)
-    await image.chmod(0o600)
+    if not read_only:
+        await image.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        await image.parent.chmod(0o700)
+        if owner:
+            await run('chown', owner, str(image.parent))
+        if not await image.exists():
+            log.info('Creating `%s`.', settings.vm.test_image)
+            async with await anyio.open_file(settings.vm.test_image, 'wb') as f:
+                await f.truncate(settings.vm.test_image_size)
+        await image.chmod(0o600)
     attached = await output(
         'losetup', '--noheadings', '--output', 'NAME', '--associated', str(image)
     )
     if loop_name := next(iter(attached.split()), None):
         log.info('Reusing loop device `%s` of an earlier run.', loop_name)
     else:
-        loop_name = await output('losetup', '--partscan', '--show', '--find', str(image))
+        loop_name = await output(
+            'losetup',
+            *(('--read-only',) if read_only else ()),
+            '--partscan',
+            '--show',
+            '--find',
+            str(image),
+        )
     loop = Path(loop_name.strip())
     try:
         await run('udevadm', 'settle', f'--timeout={_SETTLE_SECONDS}')
@@ -378,4 +470,5 @@ async def attach_test_image(settings: Settings) -> AsyncGenerator[Drive]:
         await run('losetup', '--detach', str(loop))
         if owner:
             await run('chown', owner, str(image))
-        await image.chmod(0o600)
+        if not read_only:
+            await image.chmod(0o600)

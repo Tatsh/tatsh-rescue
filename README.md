@@ -68,10 +68,11 @@ Create the shared Secure Boot keys once, on the seeding machine:
 tatsh-rescue secureboot keys --apply
 ```
 
-Build the rescue system, then write the drive and save this machine into its vault:
+Build the rescue system, then write the drive and save this machine into its vault. Without
+`--apply`, each step only runs its checks and lists what it would do:
 
 ```shell
-tatsh-rescue update --sync-vault
+tatsh-rescue update --sync-vault --apply
 ```
 
 Boot the drive in QEMU with Secure Boot and run the self-test:

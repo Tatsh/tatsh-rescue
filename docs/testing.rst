@@ -4,7 +4,7 @@ Testing in a virtual machine
 .. code-block:: shell
 
    tatsh-rescue vm test /dev/sdX
-   tatsh-rescue write --image && tatsh-rescue vm test
+   tatsh-rescue write --image --apply && tatsh-rescue vm test
    tatsh-rescue vm test --backend virtualbox
 
 ``vm test`` boots the drive, or the test image without a drive argument, in a virtual machine and
@@ -39,7 +39,7 @@ device and use it in place of a drive. Test a full run before writing a USB driv
 
 .. code-block:: shell
 
-   tatsh-rescue update --image --sync-vault
+   tatsh-rescue update --image --sync-vault --apply
    tatsh-rescue vm test
 
 The first ``write`` to a new image prompts for the serial number ``test-image`` and a vault

@@ -34,7 +34,7 @@ How far a Secure Boot reset went.
 
 :meta hide-value:
 """
-type SettingsSection = Literal['', 'build', 'drives', 'image', 'sync', 'vm']
+type SettingsSection = Literal['', 'build', 'drives', 'image', 'sync_vault', 'vm']
 """
 Section of the settings updated from command line options (empty for top-level settings).
 

@@ -18,6 +18,7 @@ from tatsh_rescue.build import (
     in_chroot,
     read_bash_scripts,
     read_manifest,
+    rehearse_build,
 )
 from tatsh_rescue.config import (
     BashSettings,
@@ -174,6 +175,70 @@ async def test_build_options_off(build_system: FakeBuildSystem, niquests_mock: M
     scripts = [c[-1] for c in build_system.calls if c[0] == 'chroot']
     assert any('emaint sync' in s and 'extra' in s for s in scripts)
     assert not any('rescue-ssh-keygen' in s for s in scripts)
+
+
+async def _rehearse(settings: Settings, router: MockRouter, **kwargs: bool) -> list[str]:
+    build_settings = settings.build
+    router.get(
+        f'{build_settings.mirror}/latest-stage3-{build_settings.stage3_flavour}.txt'
+    ).respond(200, text=LATEST)
+    async with niquests.AsyncSession() as session:
+        return await rehearse_build(settings, session, **kwargs)
+
+
+async def test_rehearse_build_new_chroot(
+    build_system: FakeBuildSystem, niquests_mock: MockRouter
+) -> None:
+    steps = await _rehearse(build_system.settings, niquests_mock)
+    assert steps[0].startswith('Download and verify 20261213T170451Z/stage3-amd64-systemd-')
+    assert steps[1].endswith('run emerge-webrsync and getuto.')
+    assert steps[3].endswith('and this program).')
+    assert 'signed with subject=' in steps[4]
+    assert {c[0] for c in build_system.calls} == {'gpg', 'openssl'}
+
+
+async def test_rehearse_build_existing_chroot(
+    build_system: FakeBuildSystem, niquests_mock: MockRouter, tmp_path: Path
+) -> None:
+    _with_marker(build_system)
+    settings = build_system.settings.model_copy(
+        update={
+            'mei': MEISettings(archives=(), directory=tmp_path),
+            'portage': PortageSettings(
+                repositories=(Repository(name='extra', sync_uri='https://example.com/x.git'),)
+            ),
+        }
+    )
+    build_system.settings = settings
+    steps = await _rehearse(settings, niquests_mock)
+    assert steps[0] == 'Update the existing chroot (stage3-amd64-systemd-20261201T000000Z.tar.xz).'
+    assert steps[1].endswith(', then sync extra.')
+    assert steps[3].endswith(f', with the Intel ME tools from {tmp_path}.')
+
+
+async def test_rehearse_build_fresh(
+    build_system: FakeBuildSystem, niquests_mock: MockRouter, caplog: pytest.LogCaptureFixture
+) -> None:
+    _with_marker(build_system)
+    (build_system.settings.build.chroot / '.rescue-stage3').write_text(
+        'stage3-amd64-nomultilib-systemd-1.tar.xz\n', encoding='utf-8'
+    )
+    steps = await _rehearse(build_system.settings, niquests_mock, fresh=True)
+    assert steps[0].startswith(f'Delete {build_system.settings.build.chroot} and ')
+    assert steps[1].startswith('Download and verify ')
+    assert 'Applying needs --fresh' not in caplog.text
+    assert build_system.settings.build.chroot.exists()
+
+
+async def test_rehearse_build_wrong_flavour(
+    build_system: FakeBuildSystem, niquests_mock: MockRouter, caplog: pytest.LogCaptureFixture
+) -> None:
+    _with_marker(build_system)
+    (build_system.settings.build.chroot / '.rescue-stage3').write_text(
+        'stage3-amd64-nomultilib-systemd-1.tar.xz\n', encoding='utf-8'
+    )
+    await _rehearse(build_system.settings, niquests_mock)
+    assert 'Applying needs --fresh' in caplog.text
 
 
 async def test_build_without_site_packages(

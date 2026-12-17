@@ -73,7 +73,7 @@ async def collect_known_hosts(settings: Settings, source: Path) -> list[str]:
         for name in names:
             keys.update((alias, kind, key) for kind, key in await _lookup(name, source))
         if alias == this_host:
-            async for pub in anyio.Path(settings.sync.ssh_dir).glob('ssh_host_*_key.pub'):
+            async for pub in anyio.Path(settings.sync_vault.ssh_dir).glob('ssh_host_*_key.pub'):
                 kind, key, *_ = (await pub.read_text(encoding='utf-8')).split()
                 keys.add((alias, kind, key))
         if not any(k[0] == alias for k in keys):

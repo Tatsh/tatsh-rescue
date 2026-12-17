@@ -63,7 +63,7 @@ Sections
    Signing key and certificate, the required certificate subject, new key names and sizes, the
    extra KEK certificates with their pinned SHA-256, and the EFI variable names.
 
-``[sync]``
+``[sync-vault]``
    What ``sync-vault`` saves: ``/etc`` files and directories, Wi-Fi profile patterns, the shared
    directory merged into the vault root, and an optional directory of host files.
 
@@ -115,7 +115,7 @@ Example
    [dracut]
    extra = { kernel_cmdline = "quiet" }
 
-   [sync]
+   [sync-vault]
    wifi_patterns = ["home", "office*"]
    host_files_dir = "/root/files"
 

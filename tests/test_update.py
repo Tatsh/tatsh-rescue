@@ -16,12 +16,12 @@ if TYPE_CHECKING:
 
 
 def test_update_steps() -> None:
-    assert update_steps(('/dev/sdb',), fresh=True, skip_build=False, sync=True) == [
-        ('build', '--fresh'),
-        ('write', '/dev/sdb'),
-        ('sync-vault', '/dev/sdb'),
+    assert update_steps(('/dev/sdb',), apply=True, fresh=True, skip_build=False, sync=True) == [
+        ('build', '--fresh', '--apply'),
+        ('write', '/dev/sdb', '--apply'),
+        ('sync-vault', '/dev/sdb', '--apply'),
     ]
-    assert update_steps(('--image',), fresh=False, skip_build=True, sync=False) == [
+    assert update_steps(('--image',), apply=False, fresh=False, skip_build=True, sync=False) == [
         ('write', '--image')
     ]
 
@@ -48,13 +48,36 @@ async def test_update(
     power_off = mocker.patch('tatsh_rescue.update.power_off')
     run_as_root = mocker.patch('tatsh_rescue.update.run_as_root', return_value=0)
     run = mocker.patch('tatsh_rescue.update.run')
-    assert await update(settings, debug=True) == 'SERIAL1'
+    assert await update(settings, apply=True, debug=True) == 'SERIAL1'
     power_off.assert_called_once()
     run.assert_called_once_with(
         'udisksctl', 'unmount', '--block-device', '/dev/sdb2', interactive=True
     )
-    assert [c.args[1] for c in run_as_root.call_args_list] == [('build',), ('write', '/dev/sdb')]
+    assert [c.args[1] for c in run_as_root.call_args_list] == [
+        ('build', '--apply'),
+        ('write', '/dev/sdb', '--apply'),
+    ]
     assert run_as_root.call_args.kwargs == {'debug': True}
+
+
+@pytest.mark.usefixtures('not_root')
+async def test_update_rehearsal(
+    mocker: MockerFixture,
+    settings: Settings,
+    lsblk_devices: list[LsblkDevice],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level('INFO')
+    mocker.patch('tatsh_rescue.devices.block_devices', return_value=lsblk_devices)
+    power_off = mocker.patch('tatsh_rescue.update.power_off')
+    run_as_root = mocker.patch('tatsh_rescue.update.run_as_root', return_value=0)
+    run = mocker.patch('tatsh_rescue.update.run')
+    assert await update(settings) == 'SERIAL1'
+    power_off.assert_not_called()
+    run.assert_not_called()
+    assert 'Would unmount `/dev/sdb2` (automounted) with udisksctl.' in caplog.text
+    assert 'Would power off the test machine if it is on.' in caplog.text
+    assert [c.args[1] for c in run_as_root.call_args_list] == [('build',), ('write', '/dev/sdb')]
 
 
 async def test_update_as_root_skips_power_off(
@@ -64,7 +87,7 @@ async def test_update_as_root_skips_power_off(
     mocker.patch('tatsh_rescue.devices.block_devices', return_value=lsblk_devices)
     power_off = mocker.patch('tatsh_rescue.update.power_off')
     mocker.patch('tatsh_rescue.update.run_as_root', return_value=0)
-    await update(settings, 'OTHER', skip_build=True)
+    await update(settings, 'OTHER', apply=True, skip_build=True)
     power_off.assert_not_called()
 
 

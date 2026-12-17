@@ -41,9 +41,9 @@ Create the shared platform key, key exchange key, and the recovery signing key o
    tatsh-rescue secureboot keys
    tatsh-rescue secureboot keys --apply
 
-The keys go to ``sync.shared_dir`` (``/var/lib/tatsh-rescue/keys`` by default). The recovery key
-signs only the boot files of the rescue drive, never the kernel of a machine. :doc:`secure-boot`
-describes how each machine is moved to these keys.
+The keys go to ``sync-vault.shared_dir`` (``/var/lib/tatsh-rescue/keys`` by default). The recovery
+key signs only the boot files of the rescue drive, never the kernel of a machine.
+:doc:`secure-boot` describes how each machine is moved to these keys.
 
 Configuration
 -------------
@@ -53,7 +53,7 @@ to start:
 
 .. code-block:: toml
 
-   [sync]
+   [sync-vault]
    wifi_patterns = ["home", "office*"]
 
    [known_hosts.aliases]
@@ -68,14 +68,16 @@ First build and first drive
 .. code-block:: shell
 
    tatsh-rescue known-hosts
-   tatsh-rescue build
+   tatsh-rescue build --apply
    tatsh-rescue write /dev/sdX
-   tatsh-rescue sync-vault
+   tatsh-rescue write --apply /dev/sdX
+   tatsh-rescue sync-vault --apply
 
-``write`` erases a drive without the rescue layout only after you type its serial number, then
-prompts for a new vault passphrase. Afterwards, commands find the drive by its partition names,
-and the drive argument can be omitted. ``sync-vault`` copies the recovery material of this machine
-into the vault.
+Without ``--apply``, these commands run their checks and list what they would do. ``write`` erases
+a drive without the rescue layout only after you type its serial number, then prompts for a new
+vault passphrase. Afterwards, commands find the drive by its partition names, and the drive
+argument can be omitted. ``sync-vault`` copies the recovery material of this machine into the
+vault.
 
 Check the result in a virtual machine before relying on it:
 

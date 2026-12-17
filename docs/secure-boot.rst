@@ -14,9 +14,9 @@ Creating the keys
    tatsh-rescue secureboot keys --apply
 
 The command creates ``secureboot/PK.*``, ``secureboot/KEK.*``, ``secureboot/GUID``, and
-``recovery-db/db.*`` in ``sync.shared_dir``. Without ``--apply``, it rehearses in a temporary copy
-of the directory. Existing keys are not replaced (an empty file counts as missing). Names (followed
-by the year), key size, and validity come from ``secure_boot.key_names``, ``key_bits``, and
+``recovery-db/db.*`` in ``sync-vault.shared_dir``. Without ``--apply``, it rehearses in a
+temporary copy of the directory. Existing keys are not replaced (an empty file counts as missing).
+Names (followed by the year), key size, and validity come from ``secure_boot.key_names``, ``key_bits``, and
 ``key_days``. A directory with keys of the per-machine layout (``*/secureboot/PK.key``) is
 refused. ``sync-vault`` merges the directory into the vault root.
 

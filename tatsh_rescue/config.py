@@ -677,6 +677,13 @@ class VMSettings(_Model):
 class Settings(_Model):
     """Every setting, grouped by topic."""
 
+    model_config = ConfigDict(
+        extra='forbid',
+        frozen=True,
+        serialize_by_alias=True,
+        validate_by_alias=True,
+        validate_by_name=True,
+    )
     build: BuildSettings = Field(default_factory=BuildSettings)
     """Build location and sources."""
     data_dir: Path = CONFIG_DIR / 'files'
@@ -697,8 +704,8 @@ class Settings(_Model):
     """Signing and Secure Boot variables."""
     sudo: tuple[str, ...] = ('sudo',)
     """Command prefix for steps that need root when not running as root."""
-    sync: SyncSettings = Field(default_factory=SyncSettings)
-    """What a vault receives from each machine."""
+    sync_vault: SyncSettings = Field(alias='sync-vault', default_factory=SyncSettings)
+    """What a vault receives from each machine (``[sync-vault]`` in the configuration file)."""
     vm: VMSettings = Field(default_factory=VMSettings)
     """Test machine."""
 
