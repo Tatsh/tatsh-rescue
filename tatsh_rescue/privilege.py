@@ -5,12 +5,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 import logging
 import shlex
-import sys
 
 import anyio
 
 from .progress import paused
-from .system import as_root
+from .system import as_root, self_command
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -47,8 +46,8 @@ async def run_as_root(settings: Settings, args: Sequence[str], *, debug: bool = 
         settings_file = anyio.Path(tmp) / 'settings.json'
         await settings_file.write_text(settings.model_dump_json(), encoding='utf-8')
         await settings_file.chmod(0o600)
-        command = as_root(settings, sys.executable, '-B', '-m', 'tatsh_rescue', '--settings-json',
-                          str(settings_file), *(('--debug',) if debug else ()), *args)
+        command = as_root(settings, *self_command(), '--settings-json', str(settings_file),
+                          *(('--debug',) if debug else ()), *args)
         log.debug('Running `%s`.', shlex.join(command))
         with paused():
             proc = await anyio.run_process(command,

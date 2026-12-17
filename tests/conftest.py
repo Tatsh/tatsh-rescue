@@ -11,6 +11,7 @@ import anyio
 import pytest
 
 from tatsh_rescue.build import Manifest
+from tatsh_rescue.bundle import PROGRAM_NAME, BundleRecord, source_hash
 from tatsh_rescue.config import Settings
 from tatsh_rescue.devices import Drive
 from tests.fakes import FakeBuildSystem, FakeFirmware, FakeVBox
@@ -68,6 +69,9 @@ def settings(tmp_path: Path) -> Settings:
     return Settings.model_validate({
         'build': {
             'work_dir': tmp_path / 'work'
+        },
+        'bundle': {
+            'directory': tmp_path / 'bundle'
         },
         'data_dir': tmp_path / 'files',
         'drives': {
@@ -175,6 +179,20 @@ def vbox(mocker: MockerFixture, settings: Settings, tmp_path: Path) -> FakeVBox:
 @pytest.fixture
 def vbox_settings(settings: Settings) -> Settings:
     return settings.updated('vm', backend='virtualbox')
+
+
+@pytest.fixture
+def bundled(settings: Settings) -> Path:
+    directory = settings.bundle.directory
+    directory.mkdir(parents=True)
+    program = directory / PROGRAM_NAME
+    program.write_bytes(b'\x7fELF program')
+    record = BundleRecord(built='2026-12-17T00:00:00Z',
+                          python=settings.bundle.python,
+                          source_sha256=source_hash(),
+                          static=settings.bundle.static)
+    (directory / 'bundle.json').write_text(record.model_dump_json(), encoding='utf-8')
+    return program
 
 
 @pytest.fixture

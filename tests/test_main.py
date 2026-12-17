@@ -431,6 +431,17 @@ def test_secureboot_append_kek(runner: CliRunner, mocker: MockerFixture, tmp_pat
     assert append.call_args.kwargs == {'apply': False}
 
 
+@pytest.mark.parametrize(('built', 'text'), [(True, 'Built /b/tatsh-rescue.\n'),
+                                             (False, '/b/tatsh-rescue is current.\n')])
+def test_bundle(runner: CliRunner, mocker: MockerFixture, *, built: bool, text: str) -> None:
+    build_bundle = mocker.patch('tatsh_rescue.main.build_bundle',
+                                return_value=(Path('/b/tatsh-rescue'), built))
+    result = runner.invoke(main, ['bundle', '--force'])
+    assert result.exit_code == 0
+    assert result.output == text
+    assert build_bundle.call_args.kwargs == {'force': True}
+
+
 @pytest.mark.usefixtures('as_root')
 @pytest.mark.parametrize(('key', 'apply'), [
     (RescueKey(fingerprint=None, public_key=None, steps=('Create a key.',)), False),

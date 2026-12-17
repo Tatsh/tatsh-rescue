@@ -21,6 +21,7 @@ import click
 import niquests
 
 from .build import IMAGE_SETTINGS, build, read_manifest, rehearse_build
+from .bundle import build_bundle
 from .config import APP_NAME, CONFIG_PATH, ConfigError, Settings, load_settings
 from .devices import Drive, block_devices, find_drive, has_rescue_layout, usb_drives
 from .dig import DigUnsupported, parse_dig, short_answers
@@ -440,6 +441,22 @@ async def known_hosts_command(ctx: click.Context, source: Path) -> None:
     settings = _settings(ctx)
     count = await write_known_hosts(settings, source)
     click.echo(f'Wrote {count} keys to {settings.known_hosts.path}.')
+
+
+@main.command('bundle')
+@click.option('--force', is_flag=True, help='Build even when the program is current.')
+@click.pass_context
+@_async_command(progress=True)
+async def bundle_command(ctx: click.Context, *, force: bool = False) -> None:
+    """
+    Build this program into one file that sync-vault copies into the vault.
+
+    PyInstaller builds it with a uv-managed Python, and staticx links it statically, so it runs on
+    other Linux systems without Python or a matching C library. A program built from the same
+    source is kept. Runs as your user.
+    """
+    program, built = await build_bundle(_settings(ctx), force=force)
+    click.echo(f'Built {program}.' if built else f'{program} is current.')
 
 
 @main.command('ssh-key')

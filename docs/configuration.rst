@@ -64,6 +64,10 @@ Sections
    extra KEK certificates with their pinned SHA-256, the certificate ``secureboot append-kek``
    adds, and the EFI variable names.
 
+``[bundle]``
+   The single-file program from ``tatsh-rescue bundle``: output directory, Python version, build
+   tools, static linking, and the uv program.
+
 ``[ssh_key]``
    The SSH key of the rescue drive created by ``tatsh-rescue ssh-key``: comment, file name, and
    the path of the public key copy.

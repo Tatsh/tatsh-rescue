@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import shlex
+import sys
 
 import anyio
 
@@ -21,8 +22,8 @@ if TYPE_CHECKING:
 
     from .config import Settings
 
-__all__ = ('OUTPUT_TAIL_LINES', 'Completed', 'as_root', 'completed', 'is_root', 'output',
-           'private_umask', 'run', 'succeeds', 'time_limit')
+__all__ = ('OUTPUT_TAIL_LINES', 'Completed', 'as_root', 'completed', 'is_frozen', 'is_root',
+           'output', 'private_umask', 'run', 'self_command', 'succeeds', 'time_limit')
 
 log = logging.getLogger(__name__)
 
@@ -45,6 +46,33 @@ def is_root() -> bool:
         Whether the effective user ID is 0.
     """
     return os.geteuid() == 0
+
+
+def is_frozen() -> bool:
+    """
+    Report whether this program runs as the single-file build from ``tatsh-rescue bundle``.
+
+    Returns
+    -------
+    bool
+        Whether PyInstaller built the running program.
+    """
+    return bool(getattr(sys, 'frozen', False))
+
+
+def self_command() -> tuple[str, ...]:
+    """
+    Get the command that runs this program again.
+
+    Returns
+    -------
+    tuple[str, ...]
+        The single-file program (the outer ``staticx`` file when there is one), or the Python
+        interpreter with ``-B -m tatsh_rescue``.
+    """
+    if is_frozen():
+        return (os.environ.get('STATICX_PROG_PATH', sys.executable),)
+    return (sys.executable, '-B', '-m', 'tatsh_rescue')
 
 
 def as_root(settings: Settings, *args: str) -> tuple[str, ...]:

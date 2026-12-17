@@ -19,7 +19,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   not change the vault. The drive is found by its partition names, and copies made with `dd` work
   the same.
 - `sync-vault` saves the recovery material of the current machine into the vault, with Wi-Fi
-  passwords from KWallet and the source of this program.
+  passwords from KWallet and this program as a single file.
+- `bundle` builds this program into one static file with PyInstaller and staticx. It runs on
+  x86-64 Linux systems without Python, and `sync-vault` copies it into the vault.
 - `update` builds, then writes (and optionally syncs) the rescue drive.
 - `write`, `sync-vault`, and `update` take `--image` to use the test image in place of a USB drive.
 - `build`, `write`, `sync-vault`, and `update` rehearse (run the checks and list the steps) unless

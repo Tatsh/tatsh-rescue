@@ -18,9 +18,9 @@ if TYPE_CHECKING:
     from .typing import SettingsSection
 
 __all__ = ('APP_NAME', 'CONFIG_DIR', 'CONFIG_PATH', 'STATE_DIR', 'SYSTEM_STATE_DIR', 'BashSettings',
-           'BuildSettings', 'ConfigError', 'DracutSettings', 'DriveSettings', 'ImageSettings',
-           'KEKCertificate', 'KeyNames', 'KnownHostsSettings', 'MEIArchive', 'MEIFile',
-           'MEISettings', 'PortageSettings', 'QEMUSettings', 'Repository', 'SSHHost',
+           'BuildSettings', 'BundleSettings', 'ConfigError', 'DracutSettings', 'DriveSettings',
+           'ImageSettings', 'KEKCertificate', 'KeyNames', 'KnownHostsSettings', 'MEIArchive',
+           'MEIFile', 'MEISettings', 'PortageSettings', 'QEMUSettings', 'Repository', 'SSHHost',
            'SSHKeySettings', 'SecureBootSettings', 'Settings', 'SyncSettings', 'VMSettings',
            'load_settings')
 
@@ -499,6 +499,22 @@ class KnownHostsSettings(_Model):
     """Generated file, installed as ``/etc/ssh/ssh_known_hosts``."""
 
 
+class BundleSettings(_Model):
+    """The single-file build of this program that ``sync-vault`` copies into the vault."""
+
+    directory: Path = STATE_DIR / 'bundle'
+    """Where ``bundle`` writes the program and its record."""
+    python: str = '3.14'
+    """Version of the uv-managed Python the program is built with."""
+    requirements: tuple[str, ...] = ('pyinstaller', 'staticx')
+    """Build tools installed next to the runtime requirements."""
+    static: bool = True
+    """Link the program statically with ``staticx`` (it then runs without the C library of the
+    host)."""
+    uv: str = 'uv'
+    """The uv program."""
+
+
 class SSHKeySettings(_Model):
     """The SSH key the rescue system logs in to other machines with (``ssh-key``)."""
 
@@ -566,6 +582,8 @@ class Settings(_Model):
                               validate_by_name=True)
     build: BuildSettings = Field(default_factory=BuildSettings)
     """Build location and sources."""
+    bundle: BundleSettings = Field(default_factory=BundleSettings)
+    """Single-file build of this program for the vault."""
     data_dir: Path = CONFIG_DIR / 'files'
     """Directory whose files replace packaged data files at the same relative path."""
     dracut: DracutSettings = Field(default_factory=DracutSettings)

@@ -50,6 +50,9 @@ Commands
    .. automodule:: tatsh_rescue.render
       :members:
 
+   .. automodule:: tatsh_rescue.bundle
+      :members:
+
    .. automodule:: tatsh_rescue.write
       :members:
 

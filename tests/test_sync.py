@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from tatsh_rescue.bundle import BundleError
 from tatsh_rescue.errors import CommandFailed
 from tatsh_rescue.sync import matching_profile, stage, sync_vault
 
@@ -64,8 +65,8 @@ def test_matching_profile() -> None:
 
 @pytest.mark.parametrize('wallet', [True, False])
 async def test_stage(mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch, settings: Settings,
-                     drive: Drive, tmp_path: Path, caplog: pytest.LogCaptureFixture, *,
-                     wallet: bool) -> None:
+                     drive: Drive, tmp_path: Path, caplog: pytest.LogCaptureFixture, bundled: Path,
+                     *, wallet: bool) -> None:
     caplog.set_level('INFO')
     settings = settings.updated('sync_vault', wifi_patterns=('HOME', 'oth*'))
     _prepare_machine(settings)
@@ -93,9 +94,9 @@ async def test_stage(mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch, set
     assert (stage_dir / 'wifi' / 'Other.nmconnection').exists()
     assert not (stage_dir / 'wifi' / 'noid.nmconnection').exists()
     tool = stage_dir / 'tatsh-rescue'
-    assert (tool / 'src' / 'tatsh_rescue' / 'main.py').exists()
-    assert not list(tool.rglob('__pycache__'))
-    assert 'pydantic' in (tool / 'requirements.txt').read_text()
+    assert (tool / 'tatsh-rescue').read_bytes() == b'\x7fELF program'
+    assert (tool / 'tatsh-rescue').stat().st_mode & 0o777 == 0o700
+    assert sorted(p.name for p in tool.iterdir()) == ['settings.json', 'tatsh-rescue']
     assert json.loads(
         (tool / 'settings.json').read_text())['sync-vault']['wifi_patterns'] == ['HOME', 'oth*']
     assert (stage_dir / 'README.md').read_text().startswith('# Recovery vault')
@@ -121,10 +122,14 @@ async def test_stage_without_luks(mocker: MockerFixture, settings: Settings, dri
     settings = settings.updated('sync_vault', wallet_user='root')
     stage_dir = tmp_path / 'stage'
     stage_dir.mkdir()
-    await stage(settings, drive, stage_dir)
+    await stage(settings, drive, stage_dir, apply=False)
     assert not (stage_dir / 'this-host' / 'luks').exists()
     assert 'KWallet are not copied without a desktop user' in caplog.text
+    assert 'Applying needs `tatsh-rescue bundle` first' in caplog.text
+    assert not (stage_dir / 'tatsh-rescue' / 'tatsh-rescue').exists()
     fill.assert_not_called()
+    with pytest.raises(BundleError, match='Run `tatsh-rescue bundle` first'):
+        await stage(settings, drive, tmp_path)
 
 
 @pytest.mark.parametrize(('dry_run', 'was_mounted', 'shared', 'host_files', 'rsyncs'),

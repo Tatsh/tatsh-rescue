@@ -225,6 +225,14 @@ async def test_rehearse_build_wrong_flavour(build_system: FakeBuildSystem,
     assert 'Applying needs --fresh' in caplog.text
 
 
+async def test_build_refuses_frozen(build_system: FakeBuildSystem, niquests_mock: MockRouter,
+                                    mocker: MockerFixture) -> None:
+    mocker.patch('tatsh_rescue.build.is_frozen', return_value=True)
+    with pytest.raises(BuildError, match='cannot build the rescue system'):
+        await _build(build_system.settings, niquests_mock)
+    assert not build_system.calls
+
+
 async def test_build_without_site_packages(build_system: FakeBuildSystem,
                                            niquests_mock: MockRouter) -> None:
     build_system.site_packages = False

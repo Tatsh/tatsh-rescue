@@ -24,7 +24,7 @@ from . import render
 from .errors import CommandFailed, RescueError
 from .image import dead_links, forbidden_paths, parse_listing, partition_uuids
 from .progress import status, step
-from .system import output, run
+from .system import is_frozen, output, run
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Iterable
@@ -761,6 +761,9 @@ async def _sums(settings: Settings) -> None:
 
 async def _check_and_find_stage3(settings: Settings, session: niquests.AsyncSession, tmp: Path,
                                  gnupg_home: Path) -> tuple[str, list[str], str]:
+    if is_frozen():
+        msg = 'The single-file program cannot build the rescue system. Use an installed copy.'
+        raise BuildError(msg)
     with step('Check the tools, the signing key, the bash scripts, and the Intel ME archives'):
         check_tools(REQUIRED_TOOLS)
         subject = await signer_subject(settings)

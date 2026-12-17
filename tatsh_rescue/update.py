@@ -5,10 +5,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 import logging
 
+from .bundle import build_bundle
 from .devices import Drive, describe, find_drive
 from .errors import RescueError
 from .privilege import run_as_root
-from .system import is_root, run
+from .system import is_frozen, is_root, run
 from .vm import power_off
 from .write import TEST_IMAGE_SERIAL
 
@@ -134,6 +135,11 @@ async def update(settings: Settings,
         log.info('Would power off the test machine if it is on.')
     elif not is_root():
         await power_off(settings)
+    if sync and not is_frozen():
+        if apply:
+            await build_bundle(settings)
+        else:
+            log.info('Would build the single-file program for the vault if it is out of date.')
     for step in update_steps(target, apply=apply, fresh=fresh, skip_build=skip_build, sync=sync):
         if step[0] == 'write' and drive is not None:
             await unmount_automounted(await describe(drive.device, drive.serial), apply=apply)

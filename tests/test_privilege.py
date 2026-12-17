@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 async def test_run_as_root(mocker: MockerFixture, settings: Settings, uid: int,
                            prefix: list[str]) -> None:
     mocker.patch('tatsh_rescue.system.os.geteuid', return_value=uid)
-    mocker.patch('tatsh_rescue.privilege.sys.executable', '/usr/bin/python3')
+    mocker.patch('tatsh_rescue.system.sys.executable', '/usr/bin/python3')
     seen: dict[str, object] = {}
 
     async def fake_run(command: Sequence[str], **kwargs: object) -> CompletedProcess[bytes]:

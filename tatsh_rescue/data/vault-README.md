@@ -1,6 +1,7 @@
 # Recovery vault
 
-Written by `tatsh-rescue sync-vault`. Passphrases are not stored here. They are in the password manager.
+Written by `tatsh-rescue sync-vault`. Passphrases are not stored here. They are in the password
+manager.
 
 ## Layout
 
@@ -25,8 +26,8 @@ Written by `tatsh-rescue sync-vault`. Passphrases are not stored here. They are 
   manager). Its public half is in `~/.ssh/authorized_keys` of each machine.
 - In the rescue system, `tatsh-rescue rescue load` (vault passphrase) puts the Wi-Fi profiles, the
   SSH key, and a `known_hosts` built from `<host>/ssh/*.pub` into memory.
-- `tatsh-rescue/` has the source of `tatsh-rescue`, its requirements, and the settings of the last
-  sync.
+- `tatsh-rescue/` has `tatsh-rescue` as a single static program for x86-64 Linux and the settings
+  of the last sync.
 
 ## Opening the vault
 
@@ -41,13 +42,19 @@ mount /dev/mapper/vault /mnt
 With two rescue drives plugged in, use the fourth partition of the drive (`/dev/sdX4`) in place of
 `/dev/disk/by-partlabel/rescue-vault`. When done, run `umount /mnt` and `cryptsetup close vault`.
 
-## Installing tatsh-rescue from the vault
+## Running tatsh-rescue from the vault
+
+The program does not need Python or a particular C library. The programs it runs (`cryptsetup`,
+`sfdisk`, `efi-updatevar`, and others) must be in `PATH`. It unpacks itself into `TMPDIR` (`/tmp`
+by default), which must allow running programs.
 
 ```shell
-python3 -m venv /tmp/tatsh-rescue
-/tmp/tatsh-rescue/bin/pip install -r /mnt/tatsh-rescue/requirements.txt
-PYTHONPATH=/mnt/tatsh-rescue/src /tmp/tatsh-rescue/bin/python -m tatsh_rescue --help
+/mnt/tatsh-rescue/tatsh-rescue --help
+/mnt/tatsh-rescue/tatsh-rescue -c /path/to/config.toml drives
 ```
+
+`/mnt/tatsh-rescue/settings.json` has the settings of the last sync, for reference or to copy into
+a `config.toml`. The program cannot build the rescue system. Install `tatsh-rescue` for that.
 
 ## Cases
 

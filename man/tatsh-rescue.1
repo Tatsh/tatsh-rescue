@@ -233,6 +233,10 @@ Signing key and certificate, the required certificate subject, new key names and
 extra KEK certificates with their pinned SHA\-256, the certificate \fBsecureboot append\-kek\fP
 adds, and the EFI variable names.
 .TP
+.B \fB[bundle]\fP
+The single\-file program from \fBtatsh\-rescue bundle\fP: output directory, Python version, build
+tools, static linking, and the uv program.
+.TP
 .B \fB[ssh_key]\fP
 The SSH key of the rescue drive created by \fBtatsh\-rescue ssh\-key\fP: comment, file name, and
 the path of the public key copy.
@@ -310,6 +314,8 @@ Every setting, grouped by topic.
 .IP \(bu 2
 \fI\%build (tatsh_rescue.config.BuildSettings)\fP
 .IP \(bu 2
+\fI\%bundle (tatsh_rescue.config.BundleSettings)\fP
+.IP \(bu 2
 \fI\%data_dir (pathlib.Path)\fP
 .IP \(bu 2
 \fI\%dracut (tatsh_rescue.config.DracutSettings)\fP
@@ -339,6 +345,11 @@ Every setting, grouped by topic.
 .TP
 .B field build : \fI\%BuildSettings\fP [Optional]
 Build location and sources.
+.UNINDENT
+.INDENT 7.0
+.TP
+.B field bundle : \fI\%BundleSettings\fP [Optional]
+Single\-file build of this program for the vault.
 .UNINDENT
 .INDENT 7.0
 .TP
@@ -445,8 +456,8 @@ tatsh\-rescue sync\-vault \-\-apply
 .UNINDENT
 .sp
 \fBsync\-vault\fP copies LUKS headers, partition tables, Secure Boot variables, the etckeeper history,
-SSH host keys, selected \fB/etc\fP files, Wi\-Fi profiles, the shared keys, and the source of this
-program with its settings. \fBsync\-vault.host_files_dir\fP goes to \fB<host>/stuff/\fP
+SSH host keys, selected \fB/etc\fP files, Wi\-Fi profiles, the shared keys, and this program as a
+single file with its settings. \fBsync\-vault.host_files_dir\fP goes to \fB<host>/stuff/\fP
 (\fBsync\-vault.host_files_vault_dir\fP) with its file modes. Files in \fB/etc\fP are saved under
 \fB<host>/etc/\fP with the names in \fBsync\-vault.etc_files\fP (\fBkernel/cmdline\fP as \fBcmdline\fP,
 \fBzfs/zpool.cache\fP as \fBzpool.cache\fP). Files in the vault are never deleted. The changes are
@@ -454,8 +465,30 @@ listed on the terminal. Without \fB\-\-apply\fP, the vault is opened read\-only 
 would be copied are listed.
 .sp
 Run \fBsync\-vault\fP on each machine whose recovery material belongs in the vault. On a machine
-without this program, the vault includes its source (\fBtatsh\-rescue/\fP in the vault, see the vault
-README).
+without this program, run \fBtatsh\-rescue/tatsh\-rescue\fP from the vault (see the vault README).
+.SS The single file
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+uv python install 3.14
+tatsh\-rescue bundle
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+\fBbundle\fP builds this program into one file with PyInstaller, using a Python managed by uv
+(\fBbundle.python\fP), and links it statically with \fBstaticx\fP (\fBbundle.static\fP). The result
+runs on x86\-64 Linux systems without Python or a matching C library, as long as the programs it
+calls are in \fBPATH\fP\&. It goes to \fBbundle.directory\fP (\fB~/.local/state/tatsh\-rescue/bundle\fP by
+default) with a record of the source it was built from. A rerun with the same source does nothing
+(\fB\-\-force\fP builds again). \fBuv python install\fP is needed once unless uv downloads Python
+versions itself.
+.sp
+\fBsync\-vault \-\-apply\fP refuses when the file is missing or was built from other source, and
+\fBupdate \-\-sync\-vault \-\-apply\fP runs \fBbundle\fP first. Run from the single file, \fBsync\-vault\fP
+copies the running program, and \fBbuild\fP is refused (it installs the source into the rescue
+system).
 .sp
 Wi\-Fi passwords stored in KWallet are read from the wallet of the user who ran \fBsudo\fP (or
 \fBsync\-vault.wallet_user\fP) and written into the vault copies only.
@@ -889,6 +922,35 @@ Do not use the HTTP cache for the stage3 list.
 .TP
 .B \-\-work\-dir <work_dir>
 Build directory (root/ is the chroot, out/ the result).
+.UNINDENT
+.INDENT 0.0
+.TP
+.B \-d, \-\-debug
+Enable debug level logging.
+.UNINDENT
+.SS bundle
+.sp
+Build this program into one file that sync\-vault copies into the vault.
+.sp
+PyInstaller builds it with a uv\-managed Python, and staticx links it statically, so it runs on
+other Linux systems without Python or a matching C library. A program built from the same
+source is kept. Runs as your user.
+.sp
+Usage
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+tatsh\-rescue bundle [OPTIONS]
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+Options
+.INDENT 0.0
+.TP
+.B \-\-force
+Build even when the program is current.
 .UNINDENT
 .INDENT 0.0
 .TP

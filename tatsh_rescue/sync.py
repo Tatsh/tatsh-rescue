@@ -12,7 +12,7 @@ import shutil
 import anyio
 import anyio.to_thread
 
-from .build import runtime_requirements
+from .bundle import PROGRAM_NAME, BundleError, vault_program
 from .data import read_data
 from .errors import CommandFailed
 from .kwallet import fill_profile
@@ -140,23 +140,30 @@ async def _wifi(settings: Settings, stage_dir: Path) -> None:
             log.info('%s', status)
 
 
-async def _tool(settings: Settings, stage_dir: Path) -> None:
+async def _tool(settings: Settings, stage_dir: Path, *, apply: bool) -> None:
     tool = stage_dir / 'tatsh-rescue'
-    source = Path(__file__).parent
-    await anyio.to_thread.run_sync(lambda: shutil.copytree(
-        source, tool / 'src' / source.name, ignore=shutil.ignore_patterns('__pycache__')))
-    await anyio.Path(tool / 'requirements.txt').write_text(''.join(
-        f'{r}\n' for r in runtime_requirements()),
-                                                           encoding='utf-8')
+    await anyio.Path(tool).mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        program = await vault_program(settings)
+    except BundleError:
+        if apply:
+            raise
+        log.warning('The single-file program is missing or out of date. Applying needs '
+                    '`tatsh-rescue bundle` first.')
+    else:
+        await anyio.to_thread.run_sync(shutil.copyfile, program, tool / PROGRAM_NAME)
+        await anyio.Path(tool / PROGRAM_NAME).chmod(0o700)
     await anyio.Path(tool / 'settings.json').write_text(settings.model_dump_json(indent=2) + '\n',
                                                         encoding='utf-8')
     await anyio.Path(stage_dir / 'README.md').write_bytes(await read_data(
         settings, 'vault-README.md'))
 
 
-async def stage(settings: Settings, drive: Drive, stage_dir: Path) -> None:
+async def stage(settings: Settings, drive: Drive, stage_dir: Path, *, apply: bool = True) -> None:
     """
     Collect this machine's recovery material into a directory with the vault layout.
+
+    The single-file program from :py:func:`~tatsh_rescue.bundle.vault_program` is included.
 
     Parameters
     ----------
@@ -166,7 +173,14 @@ async def stage(settings: Settings, drive: Drive, stage_dir: Path) -> None:
         The rescue drive (excluded from the collected headers and partition tables).
     stage_dir : Path
         Empty directory.
-    """
+    apply : bool
+        Refuse when the single-file program is missing or out of date. Otherwise only warn.
+
+    Raises
+    ------
+    BundleError
+        If ``apply`` is set and the single-file program is missing or out of date.
+    """  # ruff: ignore[docstring-extraneous-exception]
     host = stage_dir / os.uname().nodename
     log.info('Collecting the LUKS headers of %s.', host.name)
     await _luks(settings, drive, host)
@@ -177,7 +191,7 @@ async def stage(settings: Settings, drive: Drive, stage_dir: Path) -> None:
     log.info('Collecting /etc of %s.', host.name)
     await _etc(settings, host)
     await _wifi(settings, stage_dir)
-    await _tool(settings, stage_dir)
+    await _tool(settings, stage_dir, apply=apply)
 
 
 async def _rsync(source: str, dest: str, *extra: str, dry_run: bool) -> None:
@@ -226,7 +240,7 @@ async def _sync(settings: Settings, drive: Drive, target: Path, *, dry_run: bool
         stage_dir = Path(tmp) / 'stage'
         await anyio.Path(stage_dir).mkdir(mode=0o700)
         with step('Collect the recovery material of this machine'):
-            await stage(settings, drive, stage_dir)
+            await stage(settings, drive, stage_dir, apply=not dry_run)
         await mount_vault(settings, drive, read_only=dry_run)
         try:
             with step('List the changes to the vault' if dry_run else 'Copy into the vault'):

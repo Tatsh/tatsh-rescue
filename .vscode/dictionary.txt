@@ -68,6 +68,7 @@ debugpy
 depclean
 dirlink
 distfiles
+distpath
 dmask
 dnskey
 doas
@@ -201,6 +202,7 @@ noall
 noappend
 nocdflag
 noclear
+noconfirm
 nodeps
 nodev
 noexec
@@ -227,6 +229,7 @@ numpydoc
 nvdata
 nvme
 ohci
+onefile
 oneline
 oneshot
 openpgp
@@ -312,12 +315,14 @@ smartctl
 smartmontools
 snapcraft
 soupsieve
+specpath
 sphinxcontrib
 sshfp
 sshfs
 sshkey
 standin
 startvm
+staticx
 statusline
 storageattach
 strerror
@@ -369,6 +374,7 @@ winget
 wipefs
 wiswa
 wiswa's
+workpath
 xattrs
 xfsprogs
 xhci

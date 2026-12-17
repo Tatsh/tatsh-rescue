@@ -33,8 +33,8 @@ Saving a machine into the vault
    tatsh-rescue sync-vault --apply
 
 ``sync-vault`` copies LUKS headers, partition tables, Secure Boot variables, the etckeeper history,
-SSH host keys, selected ``/etc`` files, Wi-Fi profiles, the shared keys, and the source of this
-program with its settings. ``sync-vault.host_files_dir`` goes to ``<host>/stuff/``
+SSH host keys, selected ``/etc`` files, Wi-Fi profiles, the shared keys, and this program as a
+single file with its settings. ``sync-vault.host_files_dir`` goes to ``<host>/stuff/``
 (``sync-vault.host_files_vault_dir``) with its file modes. Files in ``/etc`` are saved under
 ``<host>/etc/`` with the names in ``sync-vault.etc_files`` (``kernel/cmdline`` as ``cmdline``,
 ``zfs/zpool.cache`` as ``zpool.cache``). Files in the vault are never deleted. The changes are
@@ -42,8 +42,28 @@ listed on the terminal. Without ``--apply``, the vault is opened read-only and t
 would be copied are listed.
 
 Run ``sync-vault`` on each machine whose recovery material belongs in the vault. On a machine
-without this program, the vault includes its source (``tatsh-rescue/`` in the vault, see the vault
-README).
+without this program, run ``tatsh-rescue/tatsh-rescue`` from the vault (see the vault README).
+
+The single file
+---------------
+
+.. code-block:: shell
+
+   uv python install 3.14
+   tatsh-rescue bundle
+
+``bundle`` builds this program into one file with PyInstaller, using a Python managed by uv
+(``bundle.python``), and links it statically with ``staticx`` (``bundle.static``). The result
+runs on x86-64 Linux systems without Python or a matching C library, as long as the programs it
+calls are in ``PATH``. It goes to ``bundle.directory`` (``~/.local/state/tatsh-rescue/bundle`` by
+default) with a record of the source it was built from. A rerun with the same source does nothing
+(``--force`` builds again). ``uv python install`` is needed once unless uv downloads Python
+versions itself.
+
+``sync-vault --apply`` refuses when the file is missing or was built from other source, and
+``update --sync-vault --apply`` runs ``bundle`` first. Run from the single file, ``sync-vault``
+copies the running program, and ``build`` is refused (it installs the source into the rescue
+system).
 
 Wi-Fi passwords stored in KWallet are read from the wallet of the user who ran ``sudo`` (or
 ``sync-vault.wallet_user``) and written into the vault copies only.

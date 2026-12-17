@@ -29,10 +29,17 @@ async def test_update_image(mocker: MockerFixture, settings: Settings) -> None:
     block_devices = mocker.patch('tatsh_rescue.devices.block_devices')
     mocker.patch('tatsh_rescue.update.power_off')
     run_as_root = mocker.patch('tatsh_rescue.update.run_as_root', return_value=0)
+    build_bundle = mocker.patch('tatsh_rescue.update.build_bundle')
     assert await update(settings, image=True, sync=True) == TEST_IMAGE_SERIAL
     block_devices.assert_not_called()
+    build_bundle.assert_not_called()
     assert [c.args[1] for c in run_as_root.call_args_list] == [('build',), ('write', '--image'),
                                                                ('sync-vault', '--image')]
+    await update(settings, apply=True, image=True, sync=True)
+    build_bundle.assert_called_once_with(settings)
+    mocker.patch('tatsh_rescue.update.is_frozen', return_value=True)
+    await update(settings, apply=True, image=True, sync=True)
+    build_bundle.assert_called_once_with(settings)
 
 
 @pytest.mark.usefixtures('not_root')
