@@ -47,9 +47,8 @@ LATEST = ('-----BEGIN PGP SIGNED MESSAGE-----\n\n'
 
 async def _build(settings: Settings, router: MockRouter, **kwargs: bool) -> Manifest:
     build_settings = settings.build
-    router.get(
-        f'{build_settings.mirror}/latest-stage3-{build_settings.stage3_flavour}.txt').respond(
-            200, text=LATEST)
+    router.get(f'{build_settings.mirror}/latest-stage3-{build_settings.stage3_flavor}.txt').respond(
+        200, text=LATEST)
     async with niquests.AsyncSession() as session:
         return await build(settings, session, **kwargs)
 
@@ -168,9 +167,8 @@ async def test_build_options_off(build_system: FakeBuildSystem, niquests_mock: M
 
 async def _rehearse(settings: Settings, router: MockRouter, **kwargs: bool) -> list[str]:
     build_settings = settings.build
-    router.get(
-        f'{build_settings.mirror}/latest-stage3-{build_settings.stage3_flavour}.txt').respond(
-            200, text=LATEST)
+    router.get(f'{build_settings.mirror}/latest-stage3-{build_settings.stage3_flavor}.txt').respond(
+        200, text=LATEST)
     async with niquests.AsyncSession() as session:
         return await rehearse_build(settings, session, **kwargs)
 
@@ -215,9 +213,8 @@ async def test_rehearse_build_fresh(build_system: FakeBuildSystem, niquests_mock
     assert build_system.settings.build.chroot.exists()
 
 
-async def test_rehearse_build_wrong_flavour(build_system: FakeBuildSystem,
-                                            niquests_mock: MockRouter,
-                                            caplog: pytest.LogCaptureFixture) -> None:
+async def test_rehearse_build_wrong_flavor(build_system: FakeBuildSystem, niquests_mock: MockRouter,
+                                           caplog: pytest.LogCaptureFixture) -> None:
     _with_marker(build_system)
     (build_system.settings.build.chroot / '.rescue-stage3').write_text(
         'stage3-amd64-nomultilib-systemd-1.tar.xz\n', encoding='utf-8')
@@ -305,13 +302,12 @@ async def test_build_missing_key(build_system: FakeBuildSystem, niquests_mock: M
 
 async def test_build_no_stage3_listed(build_system: FakeBuildSystem,
                                       niquests_mock: MockRouter) -> None:
-    settings = build_system.settings.updated('build', stage3_flavour='arm64-openrc')
+    settings = build_system.settings.updated('build', stage3_flavor='arm64-openrc')
     with pytest.raises(BuildError, match='does not list a stage3 for arm64-openrc'):
         await _build(settings, niquests_mock)
 
 
-async def test_build_wrong_flavour(build_system: FakeBuildSystem,
-                                   niquests_mock: MockRouter) -> None:
+async def test_build_wrong_flavor(build_system: FakeBuildSystem, niquests_mock: MockRouter) -> None:
     _with_marker(build_system)
     (build_system.settings.build.chroot / '.rescue-stage3').write_text(
         'stage3-amd64-nomultilib-systemd-1.tar.xz\n', encoding='utf-8')

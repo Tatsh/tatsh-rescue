@@ -109,6 +109,7 @@ fflags
 flashrom
 fmask
 foxundermoon
+flavor
 fsprogs
 fstype
 functools

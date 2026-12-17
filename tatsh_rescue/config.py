@@ -332,7 +332,7 @@ class BuildSettings(_Model):
     """Primary key fingerprint of Gentoo Release Engineering."""
     release_keyring: Path = Path('/usr/share/openpgp-keys/gentoo-release.asc')
     """Keyring with the Gentoo release key."""
-    stage3_flavour: str = 'amd64-systemd'
+    stage3_flavor: str = 'amd64-systemd'
     """Stage3 flavour (``latest-stage3-<flavour>.txt``)."""
     work_dir: Path = SYSTEM_STATE_DIR / 'build'
     """Build directory (``root/`` is the chroot and ``out/`` the result)."""

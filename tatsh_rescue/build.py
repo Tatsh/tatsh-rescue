@@ -285,21 +285,21 @@ async def latest_stage3(settings: Settings, session: niquests.AsyncSession, gnup
     BuildError
         If the list does not include a stage3 of the flavour.
     """
-    flavour = settings.build.stage3_flavour
-    name = f'latest-stage3-{flavour}.txt'
+    flavor = settings.build.stage3_flavor
+    name = f'latest-stage3-{flavor}.txt'
     response = await session.get(f'{settings.build.mirror}/{name}',
                                  timeout=settings.build.http_timeout)
     response.raise_for_status()
     listing = tmp / name
     await anyio.Path(listing).write_bytes(response.content or b'')
     await verify_release_signature(settings, gnupg_home, listing)
-    prefix = f'stage3-{flavour}-'
+    prefix = f'stage3-{flavor}-'
     for line in (response.text or '').splitlines():
         if (fields := line.split()) and fields[0][:1].isdigit():
             path = fields[0]
             if path.rsplit('/', 1)[-1].startswith(prefix) and path.endswith('.tar.xz'):
                 return path
-    msg = f'`{name}` does not list a stage3 for {flavour}.'
+    msg = f'`{name}` does not list a stage3 for {flavor}.'
     raise BuildError(msg)
 
 
@@ -482,8 +482,8 @@ async def _stage3(settings: Settings, stage3: str, gnupg_home: Path, *, fresh: b
     marker = root / _STAGE3_MARKER
     if await marker.is_file():
         have = (await marker.read_text(encoding='utf-8')).strip()
-        if not have.startswith(f'stage3-{build_settings.stage3_flavour}-'):
-            msg = (f'The chroot is from {have}, not {build_settings.stage3_flavour}. '
+        if not have.startswith(f'stage3-{build_settings.stage3_flavor}-'):
+            msg = (f'The chroot is from {have}, not {build_settings.stage3_flavor}. '
                    'Rebuild with --fresh.')
             raise BuildError(msg)
         log.info('Updating the existing chroot (%s).', have)
@@ -821,9 +821,9 @@ async def rehearse_build(settings: Settings,
     marker = anyio.Path(build_settings.chroot) / _STAGE3_MARKER
     have = (None if fresh or not await marker.is_file() else
             (await marker.read_text(encoding='utf-8')).strip())
-    if have is not None and not have.startswith(f'stage3-{build_settings.stage3_flavour}-'):
+    if have is not None and not have.startswith(f'stage3-{build_settings.stage3_flavor}-'):
         log.warning('The chroot is from %s, not %s. Applying needs --fresh.', have,
-                    build_settings.stage3_flavour)
+                    build_settings.stage3_flavor)
     portage = settings.portage
     repositories = ', '.join(r.name for r in portage.repositories)
     synced = f', then sync {repositories}' if repositories else ''
