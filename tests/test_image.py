@@ -36,20 +36,15 @@ def test_parse_listing() -> None:
 def test_dead_links() -> None:
     entries = parse_listing(LISTING.splitlines())
     assert list(dead_links(entries, {'/etc/x/allowed'})) == [
-        '/etc/loop -> loop',
-        '/etc/via -> dirlink/../usr',
-        '/etc/x/dead -> /etc/init.d/gone',
+        '/etc/loop -> loop', '/etc/via -> dirlink/../usr', '/etc/x/dead -> /etc/init.d/gone'
     ]
 
 
 def test_forbidden_paths() -> None:
     paths = ['/etc/init.d', '/etc/init.d/sshd', '/etc/initramfs', '/usr/lib/rc/x']
     patterns = [r'^/etc/init\.d(/|$)', r'^/usr/lib/rc(/|$)']
-    assert list(forbidden_paths(paths, patterns)) == [
-        '/etc/init.d',
-        '/etc/init.d/sshd',
-        '/usr/lib/rc/x',
-    ]
+    assert list(forbidden_paths(paths,
+                                patterns)) == ['/etc/init.d', '/etc/init.d/sshd', '/usr/lib/rc/x']
 
 
 def test_partition_uuids() -> None:

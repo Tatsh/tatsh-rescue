@@ -9,14 +9,8 @@ import uuid
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator, Mapping
 
-__all__ = (
-    'RUNTIME_DIRECTORIES',
-    'PartitionUUIDs',
-    'dead_links',
-    'forbidden_paths',
-    'parse_listing',
-    'partition_uuids',
-)
+__all__ = ('RUNTIME_DIRECTORIES', 'PartitionUUIDs', 'dead_links', 'forbidden_paths',
+           'parse_listing', 'partition_uuids')
 
 RUNTIME_DIRECTORIES = frozenset({'dev', 'proc', 'run', 'sys', 'tmp'})
 """Top-level directories mounted at boot; symlink targets under them count as present.
@@ -59,9 +53,8 @@ def partition_uuids(root_hash: str) -> PartitionUUIDs:
     if not _ROOT_HASH.match(root_hash):
         msg = f'Not a SHA-256 root hash: `{root_hash}`.'
         raise ValueError(msg)
-    return PartitionUUIDs(
-        root=str(uuid.UUID(hex=root_hash[:32])), verity=str(uuid.UUID(hex=root_hash[32:]))
-    )
+    return PartitionUUIDs(root=str(uuid.UUID(hex=root_hash[:32])),
+                          verity=str(uuid.UUID(hex=root_hash[32:])))
 
 
 def parse_listing(lines: Iterable[str]) -> dict[str, str | None]:

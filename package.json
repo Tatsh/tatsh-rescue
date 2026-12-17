@@ -1,7 +1,7 @@
 {
   "_wiswa": {
-    "commandLine": "wiswa --skip-remote -q",
-    "lastRun": "2026-12-15T09:59:15Z",
+    "commandLine": "wiswa",
+    "lastRun": "2026-12-17T01:13:48Z",
     "version": "0.6.2"
   },
   "contributors": ["Andrew Udvare <audvare@gmail.com>"],
@@ -104,10 +104,10 @@
     "url": "git+https://github.com/Tatsh/tatsh-rescue.git"
   },
   "scripts": {
-    "check-formatting": "yarn prettier --check --ignore-unknown . && yarn markdownlint-cli2 --config package.json --configPointer /markdownlint-cli2 && uv run ruff format --check .",
+    "check-formatting": "prettier --check . && uv run yapf --diff --parallel --recursive . && markdownlint-cli2 --config package.json --configPointer /markdownlint-cli2",
     "check-spelling": "cspell --no-progress",
     "dict:update": "rm -f .vscode/dictionary.txt && cspell lint --no-progress --no-summary --unique --words-only | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C sort -u > .vscode/dictionary.txt",
-    "format": "yarn prettier --write --ignore-unknown . && yarn markdownlint-cli2 --config package.json --configPointer /markdownlint-cli2 --fix && uv run ruff format .",
+    "format": "prettier --write . && uv run yapf --in-place --parallel --recursive . && markdownlint-cli2 --config package.json --configPointer /markdownlint-cli2 --fix",
     "gen-docs": "uv run sphinx-build --fresh-env --fail-on-warning --builder html --doctree-dir docs/_build/doctrees --define language=en docs docs/_build/html",
     "gen-manpage": "uv run sphinx-build --fresh-env --fail-on-warning --builder man --doctree-dir docs/_build/doctrees --define language=en docs man",
     "mypy": "uv run mypy",

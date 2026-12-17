@@ -13,44 +13,20 @@ if TYPE_CHECKING:
 __all__ = ('DigQuery', 'DigUnsupported', 'parse_dig', 'short_answers')
 
 _TYPES = frozenset({
-    'A',
-    'AAAA',
-    'ANY',
-    'CAA',
-    'CNAME',
-    'DNSKEY',
-    'DS',
-    'HINFO',
-    'HTTPS',
-    'LOC',
-    'MX',
-    'NAPTR',
-    'NS',
-    'NSEC',
-    'NSEC3',
-    'OPENPGPKEY',
-    'PTR',
-    'RRSIG',
-    'SOA',
-    'SPF',
-    'SRV',
-    'SSHFP',
-    'SVCB',
-    'TLSA',
-    'TXT',
-    'URI',
+    'A', 'AAAA', 'ANY', 'CAA', 'CNAME', 'DNSKEY', 'DS', 'HINFO', 'HTTPS', 'LOC', 'MX', 'NAPTR',
+    'NS', 'NSEC', 'NSEC3', 'OPENPGPKEY', 'PTR', 'RRSIG', 'SOA', 'SPF', 'SRV', 'SSHFP', 'SVCB',
+    'TLSA', 'TXT', 'URI'
 })
 _CLASSES = frozenset({'ANY', 'CH', 'CHAOS', 'HESIOD', 'HS', 'IN'})
 _IGNORED = re.compile(
     r'^\+(no)?(cmd|stats|comments|question|all|answer|authority|additional|multiline|ttlid'
-    r'|ttlunits|class|rrcomments)$'
-)
+    r'|ttlunits|class|rrcomments)$')
 _UNSUPPORTED = {
     '+norec': 'resolved always queries recursively',
     '+norecurse': 'resolved always queries recursively',
     '+tcp': 'resolved chooses the transport',
     '+trace': 'resolved cannot trace a delegation from the root servers',
-    '+vc': 'resolved chooses the transport',
+    '+vc': 'resolved chooses the transport'
 }
 _VALUE_OPTIONS = frozenset({'-b', '-c', '-f', '-k', '-p', '-q', '-t', '-x', '-y'})
 _ANSWER = (re.compile(r'^\S+ IN \S+ (.*)$'), re.compile(r'^\S+: (.*)$'))
@@ -58,11 +34,9 @@ _ANSWER = (re.compile(r'^\S+ IN \S+ (.*)$'), re.compile(r'^\S+: (.*)$'))
 
 class DigUnsupported(RescueError):
     """Raised for ``dig`` arguments that ``resolvectl`` cannot express."""
-
     def __init__(self, detail: str) -> None:
         super().__init__(
-            f'{detail}. Run `resolvectl query [-t TYPE] NAME` directly (see resolvectl(1)).'
-        )
+            f'{detail}. Run `resolvectl query [-t TYPE] NAME` directly (see resolvectl(1)).')
 
 
 class DigQuery(NamedTuple):
@@ -78,7 +52,8 @@ class DigQuery(NamedTuple):
     """Notes about ignored arguments."""
 
 
-def parse_dig(args: Iterable[str]) -> DigQuery:  # ruff: ignore[complex-structure, too-many-branches]
+# ruff: disable[complex-structure, too-many-branches]
+def parse_dig(args: Iterable[str]) -> DigQuery:
     """
     Translate ``dig`` arguments.
 
@@ -108,10 +83,8 @@ def parse_dig(args: Iterable[str]) -> DigQuery:  # ruff: ignore[complex-structur
         upper = arg.upper()
         match arg:
             case _ if arg.startswith('@'):
-                msg = (
-                    f'{arg} is not supported because resolvectl uses the configured DNS servers '
-                    '(resolvectl dns)'
-                )
+                msg = (f'{arg} is not supported because resolvectl uses the configured DNS servers '
+                       '(resolvectl dns)')
                 raise DigUnsupported(msg)
             case _ if arg in _UNSUPPORTED:
                 msg = f'{arg} is not supported because {_UNSUPPORTED[arg]}'
@@ -166,9 +139,13 @@ def parse_dig(args: Iterable[str]) -> DigQuery:  # ruff: ignore[complex-structur
         options += ['-c', record_class]
     if short:
         options.append('--legend=no')
-    return DigQuery(
-        names=tuple(names), options=tuple(options), short=short, warnings=tuple(warnings)
-    )
+    return DigQuery(names=tuple(names),
+                    options=tuple(options),
+                    short=short,
+                    warnings=tuple(warnings))
+
+
+# ruff: enable[complex-structure, too-many-branches]
 
 
 def short_answers(output: str) -> Iterator[str]:

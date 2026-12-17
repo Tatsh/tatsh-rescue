@@ -32,12 +32,10 @@ if TYPE_CHECKING:
 
 def _write_efivars(settings: Settings) -> None:
     settings.secure_boot.efivars_dir.mkdir()
-    for var in (
-        'PK-8be4df61-93ca-11d2-aa0d-00e098032b8c',
-        'KEK-8be4df61-93ca-11d2-aa0d-00e098032b8c',
-        'db-d719b2cb-3d3a-4596-a3bc-dad00e67656f',
-        'dbx-d719b2cb-3d3a-4596-a3bc-dad00e67656f',
-    ):
+    for var in ('PK-8be4df61-93ca-11d2-aa0d-00e098032b8c',
+                'KEK-8be4df61-93ca-11d2-aa0d-00e098032b8c',
+                'db-d719b2cb-3d3a-4596-a3bc-dad00e67656f',
+                'dbx-d719b2cb-3d3a-4596-a3bc-dad00e67656f'):
         (settings.secure_boot.efivars_dir / var).write_bytes(b'attr' + var[:2].encode())
 
 
@@ -79,9 +77,8 @@ async def test_by_id_link(drive: Drive, tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize('accessible', [True, False])
-async def test_grant_drive_access(
-    mocker: MockerFixture, settings: Settings, drive: Drive, *, accessible: bool
-) -> None:
+async def test_grant_drive_access(mocker: MockerFixture, settings: Settings, drive: Drive, *,
+                                  accessible: bool) -> None:
     mocker.patch('tatsh_rescue.vm.os.access', return_value=accessible)
     mocker.patch('tatsh_rescue.system.os.geteuid', return_value=1000)
     run = mocker.patch('tatsh_rescue.vm.run')
@@ -91,14 +88,10 @@ async def test_grant_drive_access(
     assert any(c[:2] == ('sudo', 'setfacl') for c in commands) is not accessible
 
 
-@pytest.mark.parametrize(
-    ('problem', 'message'),
-    [
-        ('layout', 'does not have the rescue-esp, rescue-root'),
-        ('mounted', r'has mounted devices \(/dev/sdb2\)'),
-        ('busy', 'has an open vault'),
-    ],
-)
+@pytest.mark.parametrize(('problem', 'message'),
+                         [('layout', 'does not have the rescue-esp, rescue-root'),
+                          ('mounted', r'has mounted devices \(/dev/sdb2\)'),
+                          ('busy', 'has an open vault')])
 def test_check_drive(settings: Settings, drive: Drive, problem: str, message: str) -> None:
     check_drive(settings, drive)
     match problem:
@@ -112,12 +105,10 @@ def test_check_drive(settings: Settings, drive: Drive, problem: str, message: st
         check_drive(settings, broken)
 
 
-@pytest.mark.parametrize(
-    ('hidden', 'keep_running', 'kind'), [(True, False, 'headless'), (False, True, 'gui')]
-)
-async def test_run_selftest(
-    vbox: FakeVBox, settings: Settings, kind: str, *, hidden: bool, keep_running: bool
-) -> None:
+@pytest.mark.parametrize(('hidden', 'keep_running', 'kind'), [(True, False, 'headless'),
+                                                              (False, True, 'gui')])
+async def test_run_selftest(vbox: FakeVBox, settings: Settings, kind: str, *, hidden: bool,
+                            keep_running: bool) -> None:
     settings = settings.updated('vm', hidden=hidden)
     await ensure_vm(settings)
     result = await run_selftest(settings, VirtualBox(settings), keep_running=keep_running)
@@ -145,9 +136,8 @@ async def test_run_selftest_unfinished(vbox: FakeVBox, settings: Settings) -> No
 
 
 @pytest.mark.usefixtures('not_root')
-async def test_boot_and_test_image(
-    mocker: MockerFixture, vbox: FakeVBox, vbox_settings: Settings
-) -> None:
+async def test_boot_and_test_image(mocker: MockerFixture, vbox: FakeVBox,
+                                   vbox_settings: Settings) -> None:
     settings = vbox_settings
     _write_efivars(settings)
     with pytest.raises(VMError, match='No test image'):
@@ -164,18 +154,16 @@ async def test_boot_and_test_image(
 
 
 @pytest.mark.usefixtures('not_root')
-async def test_boot_and_test_refuses_mounted_drive(
-    vbox: FakeVBox, vbox_settings: Settings, drive: Drive
-) -> None:
+async def test_boot_and_test_refuses_mounted_drive(vbox: FakeVBox, vbox_settings: Settings,
+                                                   drive: Drive) -> None:
     with pytest.raises(VMError, match='has mounted devices'):
         await boot_and_test(vbox_settings, replace(drive, mounted=(Path('/dev/sdb2'),)))
     assert not vbox.calls
 
 
 @pytest.mark.usefixtures('not_root')
-async def test_boot_and_test_drive(
-    mocker: MockerFixture, vbox: FakeVBox, vbox_settings: Settings, drive: Drive
-) -> None:
+async def test_boot_and_test_drive(mocker: MockerFixture, vbox: FakeVBox, vbox_settings: Settings,
+                                   drive: Drive) -> None:
     _write_efivars(vbox_settings)
     mocker.patch('tatsh_rescue.vm.os.access', return_value=True)
     mocker.patch('tatsh_rescue.vm.by_id_link', return_value=Path('/dev/disk/by-id/usb-x'))

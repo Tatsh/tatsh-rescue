@@ -87,9 +87,8 @@ async def test_generate_keys(settings: Settings, firmware: FakeFirmware, tmp_pat
     assert uuid.UUID((vault / 'secureboot' / 'GUID').read_text().strip())
 
 
-async def test_generate_keys_rehearsal(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
+async def test_generate_keys_rehearsal(settings: Settings, firmware: FakeFirmware, tmp_path: Path,
+                                       caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level('INFO')
     checks = await generate_keys(settings, tmp_path / 'new')
     assert len(checks) == 3
@@ -102,34 +101,31 @@ async def test_generate_keys_rehearsal(
     assert 'Rehearsing in a temporary directory.' in caplog.text
 
 
-async def test_generate_keys_replaces_empty_guid(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path
-) -> None:
+async def test_generate_keys_replaces_empty_guid(settings: Settings, firmware: FakeFirmware,
+                                                 tmp_path: Path) -> None:
     vault = await _vault(settings, tmp_path)
     (vault / 'secureboot' / 'GUID').write_text('')
     await generate_keys(settings, vault, apply=True)
     assert uuid.UUID((vault / 'secureboot' / 'GUID').read_text().strip())
 
 
-async def test_generate_keys_refuses_old_layout(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path
-) -> None:
+async def test_generate_keys_refuses_old_layout(settings: Settings, firmware: FakeFirmware,
+                                                tmp_path: Path) -> None:
     (old := tmp_path / 'vault' / 'machine' / 'secureboot').mkdir(parents=True)
     (old / 'PK.key').write_text('KEY')
     with pytest.raises(SecureBootError, match='is from the per-machine layout'):
         await generate_keys(settings, tmp_path / 'vault', apply=True)
 
 
-async def test_generate_keys_errors(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path
-) -> None:
+async def test_generate_keys_errors(settings: Settings, firmware: FakeFirmware,
+                                    tmp_path: Path) -> None:
     named = settings.model_copy(
         update={
-            'secure_boot': settings.secure_boot.model_copy(
-                update={'key_names': settings.secure_boot.key_names.model_copy(update={'db': 'x'})}
-            )
-        }
-    )
+            'secure_boot':
+                settings.secure_boot.model_copy(update={
+                    'key_names': settings.secure_boot.key_names.model_copy(update={'db': 'x'})
+                })
+        })
     with pytest.raises(SecureBootError, match='must include `recovery drive signing key`'):
         await generate_keys(named, tmp_path)
     vault = await _vault(settings, tmp_path)
@@ -138,9 +134,8 @@ async def test_generate_keys_errors(
         await generate_keys(settings, vault, apply=True)
 
 
-async def test_reset_full_cycle(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
+async def test_reset_full_cycle(settings: Settings, firmware: FakeFirmware, tmp_path: Path,
+                                caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level('INFO')
     vault = await _vault(settings, tmp_path)
     esp = tmp_path / 'esp'
@@ -152,17 +147,9 @@ async def test_reset_full_cycle(
     assert (work / 'firmware' / 'PK.der').read_bytes() == PK_DER
     names = sorted(p.name for p in (work / 'firmware').iterdir())
     assert names == [
-        'KEK-1-microsoft-2011.der',
-        'KEK-2-microsoft-2023.der',
-        'KEK-3-own.der',
-        'KEK.auth',
-        'KEK.esl',
-        'PK.auth',
-        'PK.der',
-        'PK.esl',
-        'db-append-1.der',
-        'db-current.esl',
-        'dbx-current.esl',
+        'KEK-1-microsoft-2011.der', 'KEK-2-microsoft-2023.der', 'KEK-3-own.der', 'KEK.auth',
+        'KEK.esl', 'PK.auth', 'PK.der', 'PK.esl', 'db-append-1.der', 'db-current.esl',
+        'dbx-current.esl'
     ]
     assert (work / 'current' / 'efi-readvar.txt').exists()
     assert (work / 'current' / 'db.esl').stat().st_mode & 0o777 == 0o600
@@ -195,9 +182,8 @@ async def test_reset_rehearsals(settings: Settings, firmware: FakeFirmware, tmp_
     assert await reset(settings, vault, host='machine') == 'rehearsed'
 
 
-async def test_reset_dump_is_kept(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path
-) -> None:
+async def test_reset_dump_is_kept(settings: Settings, firmware: FakeFirmware,
+                                  tmp_path: Path) -> None:
     vault = await _vault(settings, tmp_path)
     _user_mode_with_vendor_keys(firmware)
     await reset(settings, vault, apply=True, host='machine')
@@ -207,9 +193,8 @@ async def test_reset_dump_is_kept(
     assert saved.read_bytes() == OLD_DB_ENTRY
 
 
-async def test_reset_with_shared_keys_already_enrolled(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path
-) -> None:
+async def test_reset_with_shared_keys_already_enrolled(settings: Settings, firmware: FakeFirmware,
+                                                       tmp_path: Path) -> None:
     vault = await _vault(settings, tmp_path)
     _user_mode_with_vendor_keys(firmware)
     await reset(settings, vault, apply=True, host='first')
@@ -219,9 +204,9 @@ async def test_reset_with_shared_keys_already_enrolled(
     assert not (vault / 'second' / 'secureboot' / 'current' / 'db.esl').exists()
 
 
-async def test_reset_without_recovery_certificate(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
+async def test_reset_without_recovery_certificate(settings: Settings, firmware: FakeFirmware,
+                                                  tmp_path: Path,
+                                                  caplog: pytest.LogCaptureFixture) -> None:
     vault = await _vault(settings, tmp_path)
     (vault / 'recovery-db' / 'db.crt').unlink()
     _user_mode_with_vendor_keys(firmware)
@@ -232,16 +217,14 @@ async def test_reset_without_recovery_certificate(
     assert 'db is not changed without' in caplog.text
 
 
-async def test_reset_missing_keys(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path
-) -> None:
+async def test_reset_missing_keys(settings: Settings, firmware: FakeFirmware,
+                                  tmp_path: Path) -> None:
     with pytest.raises(SecureBootError, match='Run `tatsh-rescue secureboot keys` first'):
         await reset(settings, tmp_path, host='machine')
 
 
-async def test_reset_pin_mismatch(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path
-) -> None:
+async def test_reset_pin_mismatch(settings: Settings, firmware: FakeFirmware,
+                                  tmp_path: Path) -> None:
     vault = await _vault(settings, tmp_path)
     (settings.data_dir / 'secureboot').mkdir(parents=True)
     (settings.data_dir / 'secureboot' / 'ms-kek-ca-2011.der').write_bytes(b'tampered')
@@ -249,9 +232,8 @@ async def test_reset_pin_mismatch(
         await reset(settings, vault, host='machine')
 
 
-async def test_reset_incomplete_kek(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path
-) -> None:
+async def test_reset_incomplete_kek(settings: Settings, firmware: FakeFirmware,
+                                    tmp_path: Path) -> None:
     vault = await _vault(settings, tmp_path)
     firmware.set('PK', signature_list(OWNER, PK_DER))
     firmware.set('KEK', b'')
@@ -259,18 +241,16 @@ async def test_reset_incomplete_kek(
         await reset(settings, vault, apply=True, host='machine')
 
 
-async def test_reset_setup_mode_without_dump(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path
-) -> None:
+async def test_reset_setup_mode_without_dump(settings: Settings, firmware: FakeFirmware,
+                                             tmp_path: Path) -> None:
     vault = await _vault(settings, tmp_path)
     _enter_setup_mode(firmware)
     with pytest.raises(SecureBootError, match='No saved db'):
         await reset(settings, vault, apply=True, host='machine')
 
 
-async def test_reset_empty_dumps(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path
-) -> None:
+async def test_reset_empty_dumps(settings: Settings, firmware: FakeFirmware,
+                                 tmp_path: Path) -> None:
     vault = await _vault(settings, tmp_path)
     current = vault / 'machine' / 'secureboot' / 'current'
     current.mkdir(parents=True)
@@ -293,18 +273,12 @@ async def test_reset_empty_guid(settings: Settings, firmware: FakeFirmware, tmp_
         await reset(settings, vault, apply=True, host='machine')
 
 
-@pytest.mark.parametrize(
-    ('failure', 'message'),
-    [
-        ('write-KEK', 'Writing KEK failed'),
-        ('chattr', 'Writing db failed'),
-        ('ignore-KEK', 'KEK reads back differently'),
-        ('stuck', 'still in Setup Mode'),
-    ],
-)
-async def test_reset_write_failures(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path, failure: str, message: str
-) -> None:
+@pytest.mark.parametrize(('failure', 'message'), [('write-KEK', 'Writing KEK failed'),
+                                                  ('chattr', 'Writing db failed'),
+                                                  ('ignore-KEK', 'KEK reads back differently'),
+                                                  ('stuck', 'still in Setup Mode')])
+async def test_reset_write_failures(settings: Settings, firmware: FakeFirmware, tmp_path: Path,
+                                    failure: str, message: str) -> None:
     vault = await _vault(settings, tmp_path)
     firmware.esp = tmp_path / 'esp'
     _user_mode_with_vendor_keys(firmware)
@@ -328,9 +302,8 @@ async def test_reset_write_failures(
     assert (tmp_path / 'esp' / 'sb-enrol-machine' / 'PK.der').exists()
 
 
-async def test_reset_restore_failure_message(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path
-) -> None:
+async def test_reset_restore_failure_message(settings: Settings, firmware: FakeFirmware,
+                                             tmp_path: Path) -> None:
     vault = await _vault(settings, tmp_path)
     _user_mode_with_vendor_keys(firmware)
     await reset(settings, vault, apply=True, host='machine')
@@ -341,13 +314,10 @@ async def test_reset_restore_failure_message(
     assert f'{vault}/machine/secureboot/firmware/db-current.esl' in str(info.value)
 
 
-@pytest.mark.parametrize(
-    ('failure', 'message'),
-    [('fail', 'Writing db failed'), ('ignore', 'db lacks the recovery certificate')],
-)
-async def test_reset_append_failures(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path, failure: str, message: str
-) -> None:
+@pytest.mark.parametrize(('failure', 'message'), [('fail', 'Writing db failed'),
+                                                  ('ignore', 'db lacks the recovery certificate')])
+async def test_reset_append_failures(settings: Settings, firmware: FakeFirmware, tmp_path: Path,
+                                     failure: str, message: str) -> None:
     vault = await _vault(settings, tmp_path)
     _user_mode_with_vendor_keys(firmware)
     await reset(settings, vault, apply=True, host='machine')
@@ -361,9 +331,8 @@ async def test_reset_append_failures(
     assert 'Only the recovery certificate is missing' in str(info.value)
 
 
-async def test_reset_detects_lost_db_entry(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path
-) -> None:
+async def test_reset_detects_lost_db_entry(settings: Settings, firmware: FakeFirmware,
+                                           tmp_path: Path) -> None:
     vault = await _vault(settings, tmp_path)
     _user_mode_with_vendor_keys(firmware)
     await reset(settings, vault, apply=True, host='machine')
@@ -375,16 +344,13 @@ async def test_reset_detects_lost_db_entry(
 
 
 @pytest.mark.parametrize('find_fails', [False, True])
-async def test_find_private_keys(
-    settings: Settings, firmware: FakeFirmware, tmp_path: Path, *, find_fails: bool
-) -> None:
+async def test_find_private_keys(settings: Settings, firmware: FakeFirmware, tmp_path: Path, *,
+                                 find_fails: bool) -> None:
     firmware.set(
         'PK',
-        signature_list(OWNER, b'DER:pk.key')
-        + signature_list(OWNER, b'x').replace(
-            uuid.UUID(X509_SIGNATURE).bytes_le, uuid.UUID(int=1).bytes_le
-        ),
-    )
+        signature_list(OWNER, b'DER:pk.key') + signature_list(OWNER, b'x').replace(
+            uuid.UUID(X509_SIGNATURE).bytes_le,
+            uuid.UUID(int=1).bytes_le))
     firmware.set('KEK', signature_list(OWNER, b'DER:other') + signature_list(OWNER, b'DER:pk.key'))
     firmware.found = ('/keys/pk.key', '/keys/encrypted.key', '/keys/unrelated.key')
     firmware.find_fails = find_fails

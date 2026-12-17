@@ -26,24 +26,10 @@ if TYPE_CHECKING:
     from .config import Settings
     from .typing import FailurePhase, ResetPhase
 
-__all__ = (
-    'EFI_GLOBAL_VARIABLE',
-    'X509_SIGNATURE',
-    'KeyCheck',
-    'PrivateKeyMatch',
-    'SecureBootError',
-    'SignatureEntry',
-    'certificate_der',
-    'enrolled_fingerprints',
-    'find_private_keys',
-    'generate_keys',
-    'public_key_fingerprint',
-    'read_variable',
-    'reset',
-    'setup_mode',
-    'signature_entries',
-    'signature_list',
-)
+__all__ = ('EFI_GLOBAL_VARIABLE', 'X509_SIGNATURE', 'KeyCheck', 'PrivateKeyMatch',
+           'SecureBootError', 'SignatureEntry', 'certificate_der', 'enrolled_fingerprints',
+           'find_private_keys', 'generate_keys', 'public_key_fingerprint', 'read_variable', 'reset',
+           'setup_mode', 'signature_entries', 'signature_list')
 
 log = logging.getLogger(__name__)
 
@@ -119,10 +105,8 @@ def signature_list(owner: str, der: bytes) -> bytes:
     """
     size = _GUID_SIZE + len(der)
     return (
-        _LIST_HEADER.pack(uuid.UUID(X509_SIGNATURE).bytes_le, _LIST_HEADER.size + size, 0, size)
-        + uuid.UUID(owner).bytes_le
-        + der
-    )
+        _LIST_HEADER.pack(uuid.UUID(X509_SIGNATURE).bytes_le, _LIST_HEADER.size + size, 0, size) +
+        uuid.UUID(owner).bytes_le + der)
 
 
 def signature_entries(data: bytes) -> Iterator[SignatureEntry]:
@@ -155,19 +139,16 @@ def signature_entries(data: bytes) -> Iterator[SignatureEntry]:
             raise SecureBootError(msg)
         start = offset + _LIST_HEADER.size + header_size
         for entry in range(start, offset + list_size, size):
-            yield SignatureEntry(
-                data=data[entry + _GUID_SIZE : entry + size],
-                owner=str(uuid.UUID(bytes_le=data[entry : entry + _GUID_SIZE])),
-                type_=str(uuid.UUID(bytes_le=type_)),
-            )
+            yield SignatureEntry(data=data[entry + _GUID_SIZE:entry + size],
+                                 owner=str(uuid.UUID(bytes_le=data[entry:entry + _GUID_SIZE])),
+                                 type_=str(uuid.UUID(bytes_le=type_)))
         offset += list_size
 
 
 def _variable_path(settings: Settings, name: str) -> Path:
     secure_boot = settings.secure_boot
-    return secure_boot.efivars_dir / secure_boot.efi_variables.get(
-        name, f'{name}-{EFI_GLOBAL_VARIABLE}'
-    )
+    return secure_boot.efivars_dir / secure_boot.efi_variables.get(name,
+                                                                   f'{name}-{EFI_GLOBAL_VARIABLE}')
 
 
 async def read_variable(settings: Settings, name: str) -> bytes:
@@ -250,15 +231,15 @@ async def public_key_fingerprint(*openssl_args: str) -> str:
 
 async def _check_pair(key: Path, crt: Path) -> None:
     if await output('openssl', 'x509', '-in', str(crt), '-noout', '-pubkey') != await output(
-        'openssl', 'pkey', '-in', str(key), '-pubout'
-    ):
+            'openssl', 'pkey', '-in', str(key), '-pubout'):
         msg = f'`{key}` does not match `{crt}`.'
         raise SecureBootError(msg)
 
 
-async def generate_keys(
-    settings: Settings, directory: Path, *, apply: bool = False
-) -> list[KeyCheck]:
+async def generate_keys(settings: Settings,
+                        directory: Path,
+                        *,
+                        apply: bool = False) -> list[KeyCheck]:
     """
     Create the shared platform key, key exchange key, owner GUID, and recovery signing key.
 
@@ -291,12 +272,10 @@ async def generate_keys(
         msg = f'The db key name must include `{secure_boot.signer_subject}`.'
         raise SecureBootError(msg)
     async for old in anyio.Path(directory).glob('*/secureboot/PK.key'):
-        msg = (
-            f'`{old}` is from the per-machine layout. If it was never enrolled (`efi-readvar -v '
-            f'PK` does not show it on any machine), remove the per-machine key files first: '
-            f'`rm -f {directory}/*/secureboot/PK.* {directory}/*/secureboot/KEK.* '
-            f'{directory}/*/secureboot/GUID`.'
-        )
+        msg = (f'`{old}` is from the per-machine layout. If it was never enrolled (`efi-readvar -v '
+               f'PK` does not show it on any machine), remove the per-machine key files first: '
+               f'`rm -f {directory}/*/secureboot/PK.* {directory}/*/secureboot/KEK.* '
+               f'{directory}/*/secureboot/GUID`.')
         raise SecureBootError(msg)
     with private_umask():
         if apply:
@@ -313,48 +292,39 @@ async def _generate_keys(settings: Settings, directory: Path) -> list[KeyCheck]:
     secure_boot = settings.secure_boot
     names = secure_boot.key_names
     checks: list[KeyCheck] = []
-    for sub, name, common_name in (
-        ('secureboot', 'PK', names.pk),
-        ('secureboot', 'KEK', names.kek),
-        ('recovery-db', 'db', names.db),
-    ):
+    for sub, name, common_name in (('secureboot', 'PK', names.pk), ('secureboot', 'KEK', names.kek),
+                                   ('recovery-db', 'db', names.db)):
         target = anyio.Path(directory / sub)
         await target.mkdir(mode=0o700, parents=True, exist_ok=True)
         key, crt = target / f'{name}.key', target / f'{name}.crt'
         if not await key.is_file() or not (await key.stat()).st_size:
-            await output(
-                'openssl',
-                'req',
-                '-new',
-                '-x509',
-                '-newkey',
-                f'rsa:{secure_boot.key_bits}',
-                '-sha256',
-                '-nodes',
-                '-days',
-                str(secure_boot.key_days),
-                '-subj',
-                f'/CN={common_name} {datetime.now(UTC).year}',
-                '-keyout',
-                str(key),
-                '-out',
-                str(crt),
-                quiet=True,
-            )
+            await output('openssl',
+                         'req',
+                         '-new',
+                         '-x509',
+                         '-newkey',
+                         f'rsa:{secure_boot.key_bits}',
+                         '-sha256',
+                         '-nodes',
+                         '-days',
+                         str(secure_boot.key_days),
+                         '-subj',
+                         f'/CN={common_name} {datetime.now(UTC).year}',
+                         '-keyout',
+                         str(key),
+                         '-out',
+                         str(crt),
+                         quiet=True)
             log.info('Created `%s`.', key)
         await key.chmod(0o400)
         await _check_pair(Path(key), Path(crt))
-        fingerprint = await output(
-            'openssl', 'x509', '-in', str(crt), '-noout', '-fingerprint', '-sha256'
-        )
+        fingerprint = await output('openssl', 'x509', '-in', str(crt), '-noout', '-fingerprint',
+                                   '-sha256')
         subject = await output('openssl', 'x509', '-in', str(crt), '-noout', '-subject')
         checks.append(
-            KeyCheck(
-                fingerprint=fingerprint.strip().split('=', 1)[-1],
-                path=Path(crt),
-                subject=subject.strip().removeprefix('subject='),
-            )
-        )
+            KeyCheck(fingerprint=fingerprint.strip().split('=', 1)[-1],
+                     path=Path(crt),
+                     subject=subject.strip().removeprefix('subject=')))
     if not await _non_empty(guid := directory / 'secureboot' / 'GUID'):
         await anyio.Path(guid).write_text(f'{uuid.uuid4()}\n', encoding='utf-8')
     return checks
@@ -396,33 +366,26 @@ class _Reset:
             raise SecureBootError(msg)
         return (await anyio.Path(guid).read_text(encoding='utf-8')).strip(), extra
 
-    async def sign(
-        self, var: str, name: str, signer: str, data: bytes, *, append: bool, fresh: bool
-    ) -> Path:
+    async def sign(self, var: str, name: str, signer: str, data: bytes, *, append: bool,
+                   fresh: bool) -> Path:
         esl, auth = anyio.Path(self.work / f'{name}.esl'), anyio.Path(self.work / f'{name}.auth')
-        if (
-            not fresh
-            and await auth.is_file()
-            and await esl.is_file()
-            and await esl.read_bytes() == data
-        ):
+        if (not fresh and await auth.is_file() and await esl.is_file()
+                and await esl.read_bytes() == data):
             return Path(auth)
         await esl.write_bytes(data)
         # Firmware rejects a replacement whose timestamp is older than the variable. fwupd and
         # Windows write UTC.
         when = ('-a',) if append else ('-t', datetime.now(UTC).strftime('%Y-%m-%d %H:%M:%S'))
-        await output(
-            'sign-efi-sig-list',
-            *when,
-            '-k',
-            str(self.keys / f'{signer}.key'),
-            '-c',
-            str(self.keys / f'{signer}.crt'),
-            var,
-            str(esl),
-            str(auth),
-            quiet=True,
-        )
+        await output('sign-efi-sig-list',
+                     *when,
+                     '-k',
+                     str(self.keys / f'{signer}.key'),
+                     '-c',
+                     str(self.keys / f'{signer}.crt'),
+                     var,
+                     str(esl),
+                     str(auth),
+                     quiet=True)
         log.info('Signed `%s` with %s.', auth.name, signer)
         return Path(auth)
 
@@ -437,11 +400,8 @@ class _Reset:
         sizes = []
         for var in ('PK', 'KEK', 'db', 'dbx'):
             path = anyio.Path(_variable_path(self.settings, var))
-            sizes.append(
-                f'{var} is {(await path.stat()).st_size} bytes'
-                if await path.exists()
-                else f'{var} is absent'
-            )
+            sizes.append(f'{var} is {(await path.stat()).st_size} bytes' if await path.exists(
+            ) else f'{var} is absent')
         mode = 'on' if await setup_mode(self.settings) else 'off'
         return f'Setup Mode is {mode} now. {", ".join(sizes)}.'
 
@@ -449,31 +409,29 @@ class _Reset:
         firmware = self.work / 'firmware'
         if (esp_dir := await self.esp_enrolment_dir()) is not None:
             await anyio.to_thread.run_sync(
-                lambda: shutil.copytree(firmware, esp_dir, dirs_exist_ok=True)
-            )
+                lambda: shutil.copytree(firmware, esp_dir, dirs_exist_ok=True))
             firmware = esp_dir
         lines = [f'Writing {var} failed: {detail}', await self.firmware_state()]
         if phase == 'restore':
             lines.append(
                 f'db and dbx are empty. In firmware setup, enrol {firmware}/db-current.esl as db '
-                f'and {firmware}/dbx-current.esl as dbx, then PK and KEK as below.'
-            )
+                f'and {firmware}/dbx-current.esl as dbx, then PK and KEK as below.')
         if phase in {'keys', 'restore'}:
             lines.append(
                 'Secure Boot is not enforced until a platform key is enrolled. In firmware setup, '
                 f'enrol {firmware}/PK.der as PK and {firmware}/KEK-*.der as KEK in order (or '
-                f'{firmware}/KEK.esl). Then boot and run this again.'
-            )
+                f'{firmware}/KEK.esl). Then boot and run this again.')
         else:
-            lines.append(
-                'Only the recovery certificate is missing from db. Enrol '
-                f'{firmware}/db-append-1.der in firmware setup or run this again later.'
-            )
+            lines.append('Only the recovery certificate is missing from db. Enrol '
+                         f'{firmware}/db-append-1.der in firmware setup or run this again later.')
         return SecureBootError('\n'.join(lines))
 
-    async def write(
-        self, var: str, auth: Path, phase: FailurePhase, *, append: bool = False
-    ) -> None:
+    async def write(self,
+                    var: str,
+                    auth: Path,
+                    phase: FailurePhase,
+                    *,
+                    append: bool = False) -> None:
         if not self.apply:
             log.info('Would write `%s` to %s.', auth.name, var)
             return
@@ -481,18 +439,20 @@ class _Reset:
         try:
             if await anyio.Path(target).exists():
                 await output('chattr', '-i', str(target), quiet=True)
-            await output(
-                'efi-updatevar', *(('-a',) if append else ()), '-f', str(auth), var, quiet=True
-            )
+            await output('efi-updatevar',
+                         *(('-a',) if append else ()),
+                         '-f',
+                         str(auth),
+                         var,
+                         quiet=True)
         except CommandFailed as e:
             raise await self.fail(var, phase, str(e)) from e
         log.info('Wrote %s.', var)
 
     async def verify(self, var: str, expected: bytes, phase: FailurePhase) -> None:
         if self.apply and await read_variable(self.settings, var) != expected:
-            raise await self.fail(
-                var, phase, f'{var} reads back differently from what was written.'
-            )
+            raise await self.fail(var, phase,
+                                  f'{var} reads back differently from what was written.')
 
 
 async def _prepare(state: _Reset) -> tuple[dict[str, bytes], dict[str, bytes]]:
@@ -501,11 +461,13 @@ async def _prepare(state: _Reset) -> tuple[dict[str, bytes], dict[str, bytes]]:
         await anyio.Path(state.work / directory).mkdir(mode=0o700, parents=True, exist_ok=True)
     der = {name: await certificate_der(state.keys / f'{name}.crt') for name in ('PK', 'KEK')}
     lists = {
-        'KEK': b''.join([
-            *(signature_list(kek_owner, data) for kek_owner, data, _ in extra),
-            signature_list(owner, der['KEK']),
-        ]),
-        'PK': signature_list(owner, der['PK']),
+        'KEK':
+            b''.join([
+                *(signature_list(kek_owner, data) for kek_owner, data, _ in extra),
+                signature_list(owner, der['KEK'])
+            ]),
+        'PK':
+            signature_list(owner, der['PK'])
     }
     firmware = anyio.Path(state.work / 'firmware')
     await (firmware / 'PK.der').write_bytes(der['PK'])
@@ -519,9 +481,8 @@ async def _prepare(state: _Reset) -> tuple[dict[str, bytes], dict[str, bytes]]:
     await (firmware / 'KEK.auth').write_bytes(await anyio.Path(kek_auth).read_bytes())
     for var in ('db', 'dbx'):
         if await _non_empty(saved := state.work / 'current' / f'{var}.esl'):
-            await (firmware / f'{var}-current.esl').write_bytes(
-                await anyio.Path(saved).read_bytes()
-            )
+            await (firmware / f'{var}-current.esl').write_bytes(await
+                                                                anyio.Path(saved).read_bytes())
     if await _non_empty(state.recovery):
         der['db'] = await certificate_der(state.recovery)
         lists['db-append'] = signature_list(owner, der['db'])
@@ -547,8 +508,7 @@ async def _dump(state: _Reset) -> None:
         await text.write_text(await output('efi-readvar', quiet=True), encoding='utf-8')
     for var in ('db', 'dbx'):
         await anyio.Path(state.work / 'firmware' / f'{var}-current.esl').write_bytes(
-            await (current / f'{var}.esl').read_bytes()
-        )
+            await (current / f'{var}.esl').read_bytes())
 
 
 async def _setup_mode_writes(state: _Reset, lists: Mapping[str, bytes]) -> None:
@@ -573,15 +533,17 @@ async def _setup_mode_writes(state: _Reset, lists: Mapping[str, bytes]) -> None:
         raise await state.fail('PK', 'keys', 'The firmware is still in Setup Mode.')
 
 
-async def _append_recovery(
-    state: _Reset, der: Mapping[str, bytes], lists: Mapping[str, bytes]
-) -> None:
+async def _append_recovery(state: _Reset, der: Mapping[str, bytes], lists: Mapping[str,
+                                                                                   bytes]) -> None:
     if 'db' not in der:
         return
     if der['db'] not in await read_variable(state.settings, 'db'):
-        auth = await state.sign(
-            'db', 'db-append', 'KEK', lists['db-append'], append=True, fresh=True
-        )
+        auth = await state.sign('db',
+                                'db-append',
+                                'KEK',
+                                lists['db-append'],
+                                append=True,
+                                fresh=True)
         await state.write('db', auth, 'append', append=True)
         if state.apply and der['db'] not in await read_variable(state.settings, 'db'):
             raise await state.fail('db', 'append', 'db lacks the recovery certificate.')
@@ -594,16 +556,17 @@ async def _append_recovery(
             if entry.data not in now:
                 msg = f'db lost an entry of owner {entry.owner}.'
                 raise SecureBootError(msg)
-    if (esp_dir := await state.esp_enrolment_dir()) is not None and await anyio.Path(
-        esp_dir
-    ).is_dir():
+    if (esp_dir := await
+            state.esp_enrolment_dir()) is not None and await anyio.Path(esp_dir).is_dir():
         await anyio.to_thread.run_sync(shutil.rmtree, esp_dir)
         log.info('Removed `%s`.', esp_dir)
 
 
-async def reset(
-    settings: Settings, vault: Path, *, apply: bool = False, host: str | None = None
-) -> ResetPhase:
+async def reset(settings: Settings,
+                vault: Path,
+                *,
+                apply: bool = False,
+                host: str | None = None) -> ResetPhase:
     """
     Move this machine to the shared platform key and key exchange key.
 
@@ -645,20 +608,16 @@ async def _reset(settings: Settings, vault: Path, host: str, *, apply: bool) -> 
         work = vault / host / 'secureboot' if apply else Path(tmp)
         if not apply and await anyio.Path(vault / host / 'secureboot').is_dir():
             await anyio.to_thread.run_sync(
-                lambda: shutil.copytree(vault / host / 'secureboot', work, dirs_exist_ok=True)
-            )
+                lambda: shutil.copytree(vault / host / 'secureboot', work, dirs_exist_ok=True))
         state = _Reset(settings, vault, work, host, apply=apply)
         der, lists = await _prepare(state)
         in_setup_mode = await setup_mode(settings)
         pk_ours = der['PK'] in await read_variable(settings, 'PK')
         kek = await read_variable(settings, 'KEK')
         kek_ok = all(entry.data in kek for entry in signature_entries(lists['KEK']))
-        log.info(
-            'Setup Mode is %s, the platform key is %s, and the key exchange key is %s.',
-            'on' if in_setup_mode else 'off',
-            'shared' if pk_ours else 'another',
-            'complete' if kek_ok else 'incomplete',
-        )
+        log.info('Setup Mode is %s, the platform key is %s, and the key exchange key is %s.',
+                 'on' if in_setup_mode else 'off', 'shared' if pk_ours else 'another',
+                 'complete' if kek_ok else 'incomplete')
         if not in_setup_mode and not pk_ours:
             await _dump(state)
             async for file in anyio.Path(work / 'firmware').iterdir():
@@ -667,8 +626,7 @@ async def _reset(settings: Settings, vault: Path, host: str, *, apply: bool) -> 
                 'Next, either delete the platform key in firmware setup (Setup Mode), boot, and '
                 'run this again, or enrol firmware/PK.der as PK and the firmware/KEK-*.der files '
                 'as KEK in Key Management of firmware setup (set the first, append the others), '
-                'boot, and run this again.'
-            )
+                'boot, and run this again.')
             return 'dumped' if apply else 'rehearsed'
         if in_setup_mode:
             await _setup_mode_writes(state, lists)
@@ -676,8 +634,7 @@ async def _reset(settings: Settings, vault: Path, host: str, *, apply: bool) -> 
                 return 'rehearsed'
         elif not kek_ok:
             msg = (
-                'PK is the shared key but KEK is incomplete. Enrol the missing firmware/KEK-*.der.'
-            )
+                'PK is the shared key but KEK is incomplete. Enrol the missing firmware/KEK-*.der.')
             raise SecureBootError(msg)
         await _append_recovery(state, der, lists)
         if not apply:
@@ -716,40 +673,23 @@ async def enrolled_fingerprints(settings: Settings) -> list[tuple[str, str]]:
                     continue
                 await cert.write_bytes(entry.data)
                 fingerprint = await _cert_key_fingerprint(Path(cert))
-                subject = await output(
-                    'openssl',
-                    'x509',
-                    '-inform',
-                    'DER',
-                    '-in',
-                    str(cert),
-                    '-noout',
-                    '-subject',
-                    '-nameopt',
-                    'oneline',
-                )
-                enrolled.append((
-                    fingerprint,
-                    f'{var}: {subject.strip().removeprefix("subject=")}',
-                ))
+                subject = await output('openssl', 'x509', '-inform', 'DER', '-in', str(cert),
+                                       '-noout', '-subject', '-nameopt', 'oneline')
+                enrolled.append((fingerprint, f'{var}: {subject.strip().removeprefix("subject=")}'))
     return enrolled
 
 
 async def _cert_key_fingerprint(cert: Path) -> str:
     async with anyio.TemporaryDirectory() as tmp:
         pem = Path(tmp) / 'pub.pem'
-        await anyio.Path(pem).write_text(
-            await output(
-                'openssl', 'x509', '-inform', 'DER', '-in', str(cert), '-noout', '-pubkey'
-            ),
-            encoding='utf-8',
-        )
+        await anyio.Path(pem).write_text(await output('openssl', 'x509', '-inform', 'DER', '-in',
+                                                      str(cert), '-noout', '-pubkey'),
+                                         encoding='utf-8')
         return await public_key_fingerprint('pkey', '-pubin', '-in', str(pem))
 
 
-async def find_private_keys(
-    roots: Iterable[Path], enrolled: Iterable[tuple[str, str]]
-) -> list[PrivateKeyMatch]:
+async def find_private_keys(roots: Iterable[Path],
+                            enrolled: Iterable[tuple[str, str]]) -> list[PrivateKeyMatch]:
     """
     Look for PEM private keys and match them against the enrolled certificates.
 
@@ -772,55 +712,49 @@ async def find_private_keys(
     for enrolled_fingerprint, label in enrolled:
         by_fingerprint.setdefault(enrolled_fingerprint, []).append(label)
     try:
-        found = await output(
-            'find',
-            *map(str, roots),
-            '(',
-            '-path',
-            '/mnt',
-            '-o',
-            '-path',
-            '/media',
-            '-o',
-            '(',
-            '!',
-            '-fstype',
-            'btrfs',
-            '!',
-            '-fstype',
-            'vfat',
-            ')',
-            ')',
-            '-prune',
-            '-o',
-            '-type',
-            'f',
-            '-size',
-            '-64k',
-            '-exec',
-            'grep',
-            '-l',
-            '-e',
-            '-----BEGIN .*PRIVATE KEY-----',
-            '{}',
-            '+',
-            quiet=True,
-        )
+        found = await output('find',
+                             *map(str, roots),
+                             '(',
+                             '-path',
+                             '/mnt',
+                             '-o',
+                             '-path',
+                             '/media',
+                             '-o',
+                             '(',
+                             '!',
+                             '-fstype',
+                             'btrfs',
+                             '!',
+                             '-fstype',
+                             'vfat',
+                             ')',
+                             ')',
+                             '-prune',
+                             '-o',
+                             '-type',
+                             'f',
+                             '-size',
+                             '-64k',
+                             '-exec',
+                             'grep',
+                             '-l',
+                             '-e',
+                             '-----BEGIN .*PRIVATE KEY-----',
+                             '{}',
+                             '+',
+                             quiet=True)
     except CommandFailed as e:
         found = e.stdout
     matches: list[PrivateKeyMatch] = []
     for line in sorted(set(found.splitlines())):
         try:
-            fingerprint: str | None = await public_key_fingerprint(
-                'pkey', '-in', line, '-passin', 'pass:', '-pubout'
-            )
+            fingerprint: str | None = await public_key_fingerprint('pkey', '-in', line, '-passin',
+                                                                   'pass:', '-pubout')
         except CommandFailed:
             fingerprint = None
         matches.append(
-            PrivateKeyMatch(
-                enrolled=tuple(by_fingerprint.get(fingerprint or '', ())),
-                fingerprint=fingerprint,
-                path=Path(line),
-            )
-        )
+            PrivateKeyMatch(enrolled=tuple(by_fingerprint.get(fingerprint or '', ())),
+                            fingerprint=fingerprint,
+                            path=Path(line)))
     return matches

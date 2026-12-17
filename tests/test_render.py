@@ -39,20 +39,19 @@ def test_package_file() -> None:
 
 
 def test_repos_conf() -> None:
-    text = repos_conf((
-        Repository(name='one', sync_uri='https://example.com/one.git'),
-        Repository(name='two', sync_type='rsync', sync_uri='rsync://example.com/two'),
-    ))
+    text = repos_conf((Repository(name='one', sync_uri='https://example.com/one.git'),
+                       Repository(name='two', sync_type='rsync',
+                                  sync_uri='rsync://example.com/two')))
     assert '[one]\nlocation = /var/db/repos/one\nsync-type = git\n' in text
     assert '\n\n[two]\n' in text
 
 
 def test_dracut_conf() -> None:
     text = dracut_conf(
-        DracutSettings(
-            add_drivers=(), extra={'kernel_cmdline': 'quiet'}, hostonly=True, omit_drivers=()
-        )
-    )
+        DracutSettings(add_drivers=(),
+                       extra={'kernel_cmdline': 'quiet'},
+                       hostonly=True,
+                       omit_drivers=()))
     assert text.startswith('hostonly="yes"\ncompress="zstd"\n')
     assert 'add_drivers' not in text
     assert 'omit_dracutmodules+=" network network-manager plymouth zfs "' in text
@@ -72,24 +71,21 @@ def test_optional_files() -> None:
 
 def test_ssh_config() -> None:
     assert ssh_config(()) is None
-    text = ssh_config((
-        SSHHost(options={'User': 'admin', 'Port': '2222'}, patterns=('a', 'b')),
-        SSHHost(options={}, patterns=('c',)),
-    ))
+    text = ssh_config((SSHHost(options={
+        'User': 'admin',
+        'Port': '2222'
+    }, patterns=('a', 'b')), SSHHost(options={}, patterns=('c',))))
     assert text == 'Host a b\n    User admin\n    Port 2222\n\nHost c\n'
 
 
 def test_bashrc() -> None:
     text = bashrc(
-        BashSettings(
-            aliases={'ll': "ls -l 'x'"},
-            bindings=('-m vi-insert \'"\\e[A": history-search-backward\'',),
-            environment={'EDITOR': 'nano'},
-            readline={'bell-style': 'none'},
-            set_options=('vi',),
-            shopt=(),
-        )
-    )
+        BashSettings(aliases={'ll': "ls -l 'x'"},
+                     bindings=('-m vi-insert \'"\\e[A": history-search-backward\'',),
+                     environment={'EDITOR': 'nano'},
+                     readline={'bell-style': 'none'},
+                     set_options=('vi',),
+                     shopt=()))
     assert text.startswith('# shellcheck shell=bash\nlll() {')
     assert 'alias drop-privs=' in text
     assert "alias ll='ls -l '\"'\"'x'\"'\"''\n" in text
@@ -107,9 +103,8 @@ def test_bashrc_scripts() -> None:
 
 
 def test_bash_files_expand_home() -> None:
-    assert BashSettings(files=(Path('~/functions.bash'),)).files == (
-        Path.home() / 'functions.bash',
-    )
+    assert BashSettings(files=(Path('~/functions.bash'),)).files == (Path.home() /
+                                                                     'functions.bash',)
 
 
 def test_ssh_keygen_unit() -> None:

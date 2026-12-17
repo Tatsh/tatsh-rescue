@@ -23,10 +23,11 @@ if TYPE_CHECKING:
 
 
 def _display(clock: Callable[[], float] = lambda: 0.0) -> ProgressDisplay:
-    return ProgressDisplay(
-        clock=clock,
-        console=Console(color_system=None, file=io.StringIO(), force_terminal=True, width=80),
-    )
+    return ProgressDisplay(clock=clock,
+                           console=Console(color_system=None,
+                                           file=io.StringIO(),
+                                           force_terminal=True,
+                                           width=80))
 
 
 def _fail() -> None:

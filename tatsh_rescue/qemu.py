@@ -5,13 +5,14 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Self, cast, override
+from typing import TYPE_CHECKING, Any, Self, cast
 import json
 import logging
 import os
 import string
 
 from anyio.streams.buffered import BufferedByteReceiveStream
+from typing_extensions import override
 from virt.firmware.efi import efivar  # type: ignore[import-untyped]
 from virt.firmware.varstore import edk2  # type: ignore[import-untyped]
 import anyio
@@ -28,15 +29,8 @@ if TYPE_CHECKING:
     from .config import QEMUSettings
     from .vmbase import Disk
 
-__all__ = (
-    'KVM_DEVICE',
-    'QEMU',
-    'QEMU_START_TIMEOUT',
-    'QMP',
-    'firmware_paths',
-    'key_codes',
-    'write_varstore',
-)
+__all__ = ('KVM_DEVICE', 'QEMU', 'QEMU_START_TIMEOUT', 'QMP', 'firmware_paths', 'key_codes',
+           'write_varstore')
 
 log = logging.getLogger(__name__)
 
@@ -71,7 +65,7 @@ _SYMBOLS = {
     '[': 'bracket_left',
     '\\': 'backslash',
     ']': 'bracket_right',
-    '`': 'grave_accent',
+    '`': 'grave_accent'
 }
 
 
@@ -111,19 +105,16 @@ def _matches(descriptor: Mapping[str, Any]) -> tuple[Path, Path] | None:
     features = set(descriptor.get('features', ()))
     executable = mapping.get('executable', {})
     template = mapping.get('nvram-template', {})
-    wanted = (
-        'uefi' in descriptor.get('interface-types', ()),
-        (mapping.get('device'), mapping.get('mode', 'split')) == ('flash', 'split'),
-        {'requires-smm', 'secure-boot'} <= features,
-        'enrolled-keys' not in features,
-        (executable.get('format'), template.get('format')) == ('raw', 'raw'),
-    )
+    wanted = ('uefi' in descriptor.get(
+        'interface-types', ()), (mapping.get('device'), mapping.get(
+            'mode', 'split')) == ('flash', 'split'), {'requires-smm',
+                                                      'secure-boot'} <= features, 'enrolled-keys'
+              not in features, (executable.get('format'), template.get('format')) == ('raw', 'raw'))
     if not all(wanted):
         return None
     for target in descriptor.get('targets', ()):
         if target.get('architecture') == 'x86_64' and any(
-            fnmatch('pc-q35-10.0', machine) for machine in target.get('machines', ())
-        ):
+                fnmatch('pc-q35-10.0', machine) for machine in target.get('machines', ())):
             return Path(executable['filename']), Path(template['filename'])
     return None
 
@@ -162,8 +153,7 @@ async def firmware_paths(qemu: QEMUSettings) -> tuple[Path, Path]:
                 return found
     msg = (
         f'No firmware descriptor in {qemu.firmware_descriptors} describes OVMF with Secure Boot. '
-        'Install OVMF (edk2) or set vm.qemu.firmware_code and vm.qemu.firmware_vars.'
-    )
+        'Install OVMF (edk2) or set vm.qemu.firmware_code and vm.qemu.firmware_vars.')
     raise VMError(msg)
 
 
@@ -199,7 +189,6 @@ def write_varstore(template: Path, dest: Path, lists: Mapping[str, bytes]) -> No
 
 class QMP:
     """A connection to the QEMU Machine Protocol socket."""
-
     def __init__(self, stream: SocketStream) -> None:
         self._reader = BufferedByteReceiveStream(stream)
         self._stream = stream
@@ -320,8 +309,10 @@ class QEMU(VMBackend):
         except _CLOSED:
             log.debug('QEMU closed the QMP connection while quitting.')
         with time_limit(_POWER_OFF_SECONDS, f'QEMU machine `{self.settings.vm.name}` to stop'):
-            while await self.is_running() or await self._process_alive():  # ruff: ignore[async-busy-wait]
+            # ruff: disable[async-busy-wait]
+            while await self.is_running() or await self._process_alive():
                 await anyio.sleep(0.5)
+            # ruff: enable[async-busy-wait]
 
     @override
     async def prepare(self, lists: Mapping[str, bytes], disk: Disk) -> None:
@@ -342,9 +333,7 @@ class QEMU(VMBackend):
             case 'auto':
                 log.warning(
                     '%s is not usable by this user (add the user to the kvm group). The test '
-                    'machine is emulated and slow.',
-                    KVM_DEVICE,
-                )
+                    'machine is emulated and slow.', KVM_DEVICE)
                 return 'tcg'
             case accelerator:
                 return accelerator
@@ -361,40 +350,16 @@ class QEMU(VMBackend):
         await anyio.Path(self.qmp_socket).unlink(missing_ok=True)
         with time_limit(QEMU_START_TIMEOUT, f'QEMU machine `{vm.name}` to start'):
             await run(
-                vm.qemu.binary,
-                '-name',
-                vm.name,
-                '-machine',
-                f'q35,smm=on,accel={accelerator}',
-                '-cpu',
-                'host' if accelerator == 'kvm' else 'max',
-                '-smp',
-                str(vm.cpus),
-                '-m',
-                str(vm.memory),
-                '-global',
-                'driver=cfi.pflash01,property=secure,value=on',
-                '-drive',
-                f'if=pflash,format=raw,unit=0,readonly=on,file={_option(code)}',
-                '-drive',
-                f'if=pflash,format=raw,unit=1,file={_option(self.varstore)}',
-                '-drive',
-                f'if=none,id=rescue,format=raw,file={_option(self._disk.path)}',
-                '-device',
-                'ide-hd,drive=rescue,bus=ide.0,bootindex=0',
-                '-nic',
-                'user',
-                '-rtc',
-                'base=utc',
-                '-serial',
-                f'file:{vm.serial_log}',
-                '-qmp',
-                f'unix:{_option(self.qmp_socket)},server=on,wait=off',
-                '-pidfile',
-                str(self.pid_file),
-                *(('-display', 'none') if vm.hidden else ()),
-                '-daemonize',
-            )
+                vm.qemu.binary, '-name', vm.name, '-machine', f'q35,smm=on,accel={accelerator}',
+                '-cpu', 'host' if accelerator == 'kvm' else 'max', '-smp', str(vm.cpus), '-m',
+                str(vm.memory), '-global', 'driver=cfi.pflash01,property=secure,value=on', '-drive',
+                f'if=pflash,format=raw,unit=0,readonly=on,file={_option(code)}', '-drive',
+                f'if=pflash,format=raw,unit=1,file={_option(self.varstore)}', '-drive',
+                f'if=none,id=rescue,format=raw,file={_option(self._disk.path)}', '-device',
+                'ide-hd,drive=rescue,bus=ide.0,bootindex=0', '-nic', 'user', '-rtc', 'base=utc',
+                '-serial', f'file:{vm.serial_log}',
+                '-qmp', f'unix:{_option(self.qmp_socket)},server=on,wait=off', '-pidfile',
+                str(self.pid_file), *(('-display', 'none') if vm.hidden else ()), '-daemonize')
 
     @override
     async def type_text(self, text: str) -> None:

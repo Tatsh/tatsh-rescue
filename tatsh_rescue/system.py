@@ -21,18 +21,8 @@ if TYPE_CHECKING:
 
     from .config import Settings
 
-__all__ = (
-    'OUTPUT_TAIL_LINES',
-    'Completed',
-    'as_root',
-    'completed',
-    'is_root',
-    'output',
-    'private_umask',
-    'run',
-    'succeeds',
-    'time_limit',
-)
+__all__ = ('OUTPUT_TAIL_LINES', 'Completed', 'as_root', 'completed', 'is_root', 'output',
+           'private_umask', 'run', 'succeeds', 'time_limit')
 
 log = logging.getLogger(__name__)
 
@@ -128,9 +118,11 @@ def _environment(env: Mapping[str, str] | None) -> dict[str, str] | None:
 
 async def _captured(args: tuple[str, ...], command: str, env: Mapping[str, str] | None) -> None:
     tail: deque[str] = deque(maxlen=OUTPUT_TAIL_LINES)
-    async with await anyio.open_process(
-        args, env=_environment(env), stderr=STDOUT, stdin=None, stdout=PIPE
-    ) as proc:
+    async with await anyio.open_process(args,
+                                        env=_environment(env),
+                                        stderr=STDOUT,
+                                        stdin=None,
+                                        stdout=PIPE) as proc:
         if proc.stdout is None:  # pragma: no cover
             msg = 'No output pipe.'
             raise RescueError(msg)
@@ -148,15 +140,13 @@ async def _captured(args: tuple[str, ...], command: str, env: Mapping[str, str] 
         raise CommandFailed(command, proc.returncode, detail='\n'.join(tail))
 
 
-async def _run(
-    args: tuple[str, ...],
-    *,
-    capture: bool,
-    env: Mapping[str, str] | None,
-    interactive: bool = False,
-    quiet: bool = False,
-    stdin_data: bytes | None,
-) -> bytes:
+async def _run(args: tuple[str, ...],
+               *,
+               capture: bool,
+               env: Mapping[str, str] | None,
+               interactive: bool = False,
+               quiet: bool = False,
+               stdin_data: bytes | None) -> bytes:
     command = shlex.join(args)
     log.debug('Running `%s`.', command)
     try:
@@ -164,31 +154,26 @@ async def _run(
             await _captured(args, command, env)
             return b''
         with paused() if interactive else nullcontext():
-            proc = await anyio.run_process(
-                args,
-                check=True,
-                env=_environment(env),
-                input=stdin_data,
-                stderr=PIPE if quiet else None,
-                stdin=None if stdin_data is None else PIPE,
-                stdout=PIPE if capture else None,
-            )
+            proc = await anyio.run_process(args,
+                                           check=True,
+                                           env=_environment(env),
+                                           input=stdin_data,
+                                           stderr=PIPE if quiet else None,
+                                           stdin=None if stdin_data is None else PIPE,
+                                           stdout=PIPE if capture else None)
     except CalledProcessError as e:
-        raise CommandFailed(
-            command, e.returncode, (e.stdout or b'').decode(errors='replace')
-        ) from e
+        raise CommandFailed(command, e.returncode, (e.stdout
+                                                    or b'').decode(errors='replace')) from e
     except FileNotFoundError as e:
         msg = f'`{args[0]}` is not installed.'
         raise RescueError(msg) from e
     return proc.stdout or b''
 
 
-async def run(
-    *args: str,
-    env: Mapping[str, str] | None = None,
-    interactive: bool = False,
-    stdin_data: bytes | None = None,
-) -> None:
+async def run(*args: str,
+              env: Mapping[str, str] | None = None,
+              interactive: bool = False,
+              stdin_data: bytes | None = None) -> None:
     """
     Run a command whose output belongs on the terminal.
 
@@ -285,11 +270,9 @@ async def completed(*args: str) -> Completed:
     except FileNotFoundError as e:
         msg = f'`{args[0]}` is not installed.'
         raise RescueError(msg) from e
-    return Completed(
-        returncode=proc.returncode,
-        stderr=proc.stderr.decode(errors='replace'),
-        stdout=proc.stdout.decode(errors='replace'),
-    )
+    return Completed(returncode=proc.returncode,
+                     stderr=proc.stderr.decode(errors='replace'),
+                     stdout=proc.stdout.decode(errors='replace'))
 
 
 async def succeeds(*args: str) -> bool:

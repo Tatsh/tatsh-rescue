@@ -31,7 +31,6 @@ class Disk(NamedTuple):
 
 class VMBackend(ABC):
     """A virtual machine program that boots the test machine with Secure Boot."""
-
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         """Settings with the machine name, hardware, and serial log."""

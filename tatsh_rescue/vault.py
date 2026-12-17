@@ -19,16 +19,8 @@ if TYPE_CHECKING:
     from .config import DriveSettings, Settings
     from .devices import Drive
 
-__all__ = (
-    'MAPPER_DIR',
-    'is_mounted',
-    'keyring_passphrase',
-    'mount_source',
-    'mount_vault',
-    'store_passphrase',
-    'unmount_vault',
-    'vault_mapping',
-)
+__all__ = ('MAPPER_DIR', 'is_mounted', 'keyring_passphrase', 'mount_source', 'mount_vault',
+           'store_passphrase', 'unmount_vault', 'vault_mapping')
 
 log = logging.getLogger(__name__)
 
@@ -74,9 +66,8 @@ async def mount_source(path: Path) -> Path | None:
     Path | None
         The device, or :py:data:`None` when nothing is mounted there.
     """
-    result = await completed(
-        'findmnt', '--noheadings', '--output', 'SOURCE', '--mountpoint', str(path)
-    )
+    result = await completed('findmnt', '--noheadings', '--output', 'SOURCE', '--mountpoint',
+                             str(path))
     return Path(result.stdout.strip()) if result.returncode == 0 and result.stdout.strip() else None
 
 
@@ -114,19 +105,15 @@ async def keyring_passphrase(settings: Settings) -> str | None:
     drives = settings.drives
     with anyio.move_on_after(drives.keyring_timeout):
         try:
-            return await anyio.to_thread.run_sync(
-                keyring.get_password,
-                drives.keyring_service,
-                drives.keyring_username,
-                abandon_on_cancel=True,
-            )
+            return await anyio.to_thread.run_sync(keyring.get_password,
+                                                  drives.keyring_service,
+                                                  drives.keyring_username,
+                                                  abandon_on_cancel=True)
         except KeyringError as e:
             log.warning('The keyring is not available (%s). Prompting for the passphrase.', e)
             return None
-    log.warning(
-        'The keyring did not respond within %g seconds. Prompting for the passphrase.',
-        drives.keyring_timeout,
-    )
+    log.warning('The keyring did not respond within %g seconds. Prompting for the passphrase.',
+                drives.keyring_timeout)
     return None
 
 
@@ -148,9 +135,8 @@ async def store_passphrase(settings: Settings, passphrase: str) -> None:
     """
     drives = settings.drives
     try:
-        await anyio.to_thread.run_sync(
-            keyring.set_password, drives.keyring_service, drives.keyring_username, passphrase
-        )
+        await anyio.to_thread.run_sync(keyring.set_password, drives.keyring_service,
+                                       drives.keyring_username, passphrase)
     except KeyringError as e:
         msg = f'The keyring is not available: {e}'
         raise RescueError(msg) from e
@@ -201,27 +187,19 @@ async def mount_vault(settings: Settings, drive: Drive, *, read_only: bool = Fal
         readonly = ('--readonly',) if read_only else ()
         passphrase = await keyring_passphrase(settings) if drives.passphrase_from_keyring else None
         if passphrase is None:
-            await run(
-                *as_root(settings, 'cryptsetup', 'open', *readonly, str(part), name),
-                interactive=True,
-            )
+            await run(*as_root(settings, 'cryptsetup', 'open', *readonly, str(part), name),
+                      interactive=True)
         else:
-            await run(
-                *as_root(
-                    settings, 'cryptsetup', 'open', '--key-file=-', *readonly, str(part), name
-                ),
-                interactive=True,
-                stdin_data=passphrase.encode(),
-            )
+            await run(*as_root(settings, 'cryptsetup', 'open', '--key-file=-', *readonly, str(part),
+                               name),
+                      interactive=True,
+                      stdin_data=passphrase.encode())
         opened = True
     try:
         await run(*as_root(settings, 'install', '-d', '-m', '0700', str(target)), interactive=True)
-        await run(
-            *as_root(
-                settings, 'mount', *(('-o', 'ro') if read_only else ()), str(mapped), str(target)
-            ),
-            interactive=True,
-        )
+        await run(*as_root(settings, 'mount', *(('-o', 'ro') if read_only else ()), str(mapped),
+                           str(target)),
+                  interactive=True)
     except BaseException:
         if opened:
             await run(*as_root(settings, 'cryptsetup', 'close', name), interactive=True)

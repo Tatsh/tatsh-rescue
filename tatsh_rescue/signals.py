@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 import logging
 import os
 import signal
@@ -16,6 +16,8 @@ if TYPE_CHECKING:
 __all__ = ('STOP_SIGNALS', 'child_processes', 'interruptible', 'stop_like_interrupt')
 
 log = logging.getLogger(__name__)
+
+_T = TypeVar('_T')
 
 STOP_SIGNALS = (signal.SIGHUP, signal.SIGTERM)
 """
@@ -85,7 +87,7 @@ def stop_like_interrupt() -> Generator[None]:
             signal.signal(signum, old)
 
 
-async def interruptible[T](coroutine: Coroutine[None, None, T]) -> T:
+async def interruptible(coroutine: Coroutine[None, None, _T]) -> _T:
     """
     Await a command with :py:func:`stop_like_interrupt` in effect.
 

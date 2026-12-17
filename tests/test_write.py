@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 CURRENT_UUIDS = '01234567-89ab-cdef-0123-456789abcdef\n01234567-89ab-cdef-0123-456789abcdef\n'
 
 
-def _output(capacity: int = 10**9, uuids: str = 'old\nold\n') -> object:
+def _output(capacity: int = 10 ** 9, uuids: str = 'old\nold\n') -> object:
     def fake(*args: str, **kwargs: object) -> str:
         return uuids if args[0] == 'lsblk' else str(capacity)
 
@@ -43,9 +43,8 @@ def test_partition_script(settings: Settings, manifest: Manifest) -> None:
     assert 'name="os"' in renamed
 
 
-async def test_write_update_current(
-    mocker: MockerFixture, built: Settings, drive: Drive, tmp_path: Path
-) -> None:
+async def test_write_update_current(mocker: MockerFixture, built: Settings, drive: Drive,
+                                    tmp_path: Path) -> None:
     mocker.patch('tatsh_rescue.write.output', side_effect=_output(uuids=CURRENT_UUIDS))
     mocker.patch('tatsh_rescue.write.succeeds', return_value=True)
     run = mocker.patch('tatsh_rescue.write.run')
@@ -56,9 +55,8 @@ async def test_write_update_current(
     assert commands[0] == 'mount'
 
 
-async def test_write_fresh(
-    mocker: MockerFixture, built: Settings, drive: Drive, tmp_path: Path
-) -> None:
+async def test_write_fresh(mocker: MockerFixture, built: Settings, drive: Drive,
+                           tmp_path: Path) -> None:
     blank = replace(drive, partitions={})
     mocker.patch('tatsh_rescue.write.describe', return_value=drive)
     mocker.patch('tatsh_rescue.write.output', side_effect=_output())
@@ -77,22 +75,15 @@ async def test_write_fresh(
     assert 'label: gpt' in run.call_args_list[0].kwargs['stdin_data'].decode()
     assert ('mkfs.vfat', '-F', '32', '-n', 'RESCUE', '/dev/sdb1') in commands
     assert any(c[:2] == ('cryptsetup', 'luksFormat') for c in commands)
-    assert (
-        'sfdisk',
-        '--quiet',
-        '--part-uuid',
-        '/dev/sdb',
-        '2',
-        '01234567-89ab-cdef-0123-456789abcdef',
-    ) in commands
+    assert ('sfdisk', '--quiet', '--part-uuid', '/dev/sdb', '2',
+            '01234567-89ab-cdef-0123-456789abcdef') in commands
     assert sum(1 for c in commands if c[0] == 'dd') == 2
     assert ('cryptsetup', 'close', 'rescue-vault-SERIAL1') in commands
     assert any(c[0] == 'umount' for c in commands)
 
 
-async def test_write_wipes_existing_partitions(
-    mocker: MockerFixture, built: Settings, drive: Drive
-) -> None:
+async def test_write_wipes_existing_partitions(mocker: MockerFixture, built: Settings,
+                                               drive: Drive) -> None:
     other = replace(drive, partitions={'F': Path('/dev/sdb1')})
     mocker.patch('tatsh_rescue.write.describe', return_value=drive)
     mocker.patch('tatsh_rescue.write.output', side_effect=_output(uuids=CURRENT_UUIDS))
@@ -102,9 +93,8 @@ async def test_write_wipes_existing_partitions(
     assert run.call_args_list[0].args == ('wipefs', '--quiet', '--all', '/dev/sdb1')
 
 
-async def test_write_logs_esp_changes(
-    mocker: MockerFixture, built: Settings, drive: Drive, caplog: pytest.LogCaptureFixture
-) -> None:
+async def test_write_logs_esp_changes(mocker: MockerFixture, built: Settings, drive: Drive,
+                                      caplog: pytest.LogCaptureFixture) -> None:
     mocker.patch('tatsh_rescue.write.output', side_effect=_output(uuids=CURRENT_UUIDS))
     mocker.patch('tatsh_rescue.write.succeeds', return_value=True)
     mocker.patch('tatsh_rescue.write.run')
@@ -122,24 +112,22 @@ async def test_write_declined(mocker: MockerFixture, built: Settings, drive: Dri
     run.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    ('changes', 'message'),
-    [
-        ({'size': 1024}, 'outside'),
-        ({'mounted': (Path('/dev/sdb2'),)}, 'Unmount /dev/sdb2'),
-        ({'busy': (Path('/dev/sdb4'),)}, 'Close what is open on /dev/sdb4'),
-    ],
-)
-async def test_write_refuses(
-    built: Settings, drive: Drive, changes: dict[str, object], message: str
-) -> None:
+@pytest.mark.parametrize(('changes', 'message'), [({
+    'size': 1024
+}, 'outside'), ({
+    'mounted': (Path('/dev/sdb2'),)
+}, 'Unmount /dev/sdb2'), ({
+    'busy': (Path('/dev/sdb4'),)
+}, 'Close what is open on /dev/sdb4')])
+async def test_write_refuses(built: Settings, drive: Drive, changes: dict[str, object],
+                             message: str) -> None:
+    changed = replace(drive, **changes)  # type: ignore[arg-type]
     with pytest.raises(WriteError, match=message):
-        await write_drive(built, replace(drive, **changes), lambda _: True)  # type: ignore[arg-type]
+        await write_drive(built, changed, lambda _: True)
 
 
-async def test_write_image_has_no_size_limit(
-    mocker: MockerFixture, built: Settings, drive: Drive
-) -> None:
+async def test_write_image_has_no_size_limit(mocker: MockerFixture, built: Settings,
+                                             drive: Drive) -> None:
     mocker.patch('tatsh_rescue.write.output', side_effect=_output(uuids=CURRENT_UUIDS))
     mocker.patch('tatsh_rescue.write.succeeds', return_value=True)
     run = mocker.patch('tatsh_rescue.write.run')
@@ -200,14 +188,8 @@ async def test_sync_esp_mismatch(mocker: MockerFixture, built: Settings, tmp_pat
 
 
 @pytest.mark.parametrize('sudo', [True, False])
-async def test_attach_test_image(
-    mocker: MockerFixture,
-    monkeypatch: pytest.MonkeyPatch,
-    settings: Settings,
-    drive: Drive,
-    *,
-    sudo: bool,
-) -> None:
+async def test_attach_test_image(mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch,
+                                 settings: Settings, drive: Drive, *, sudo: bool) -> None:
     if sudo:
         monkeypatch.setenv('SUDO_UID', '1000')
         monkeypatch.setenv('SUDO_GID', '1000')
@@ -241,9 +223,8 @@ async def test_attach_test_image(
     assert image.stat().st_mode & 0o777 == 0o600
 
 
-async def test_attach_test_image_read_only(
-    mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch, settings: Settings, drive: Drive
-) -> None:
+async def test_attach_test_image_read_only(mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch,
+                                           settings: Settings, drive: Drive) -> None:
     monkeypatch.setenv('SUDO_UID', '1000')
     monkeypatch.setenv('SUDO_GID', '1000')
     image = settings.vm.test_image
@@ -261,9 +242,8 @@ async def test_attach_test_image_read_only(
 
 
 @pytest.mark.parametrize('current', [True, False])
-async def test_rehearse_write_update(
-    mocker: MockerFixture, built: Settings, drive: Drive, *, current: bool
-) -> None:
+async def test_rehearse_write_update(mocker: MockerFixture, built: Settings, drive: Drive, *,
+                                     current: bool) -> None:
     mocker.patch('tatsh_rescue.write.output', side_effect=_output(uuids=CURRENT_UUIDS))
     mocker.patch('tatsh_rescue.write.succeeds', return_value=current)
     run = mocker.patch('tatsh_rescue.write.run')
@@ -275,9 +255,8 @@ async def test_rehearse_write_update(
     assert steps[-1].startswith('Then check the root')
 
 
-async def test_rehearse_write_blank_drive(
-    mocker: MockerFixture, built: Settings, drive: Drive
-) -> None:
+async def test_rehearse_write_blank_drive(mocker: MockerFixture, built: Settings,
+                                          drive: Drive) -> None:
     run = mocker.patch('tatsh_rescue.write.run')
     steps = await rehearse_write(built, replace(drive, partitions={}))
     run.assert_not_called()

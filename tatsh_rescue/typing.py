@@ -3,38 +3,32 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, Literal, NotRequired, TypedDict
+from typing import Annotated, Literal, NotRequired, TypeAlias, TypedDict
 
 from pydantic import AfterValidator
 
-__all__ = (
-    'ExpandedPath',
-    'FailurePhase',
-    'LsblkDevice',
-    'LsblkOutput',
-    'ResetPhase',
-    'SettingsSection',
-)
+__all__ = ('ExpandedPath', 'FailurePhase', 'LsblkDevice', 'LsblkOutput', 'ResetPhase',
+           'SettingsSection')
 
-type ExpandedPath = Annotated[Path, AfterValidator(Path.expanduser)]
+ExpandedPath: TypeAlias = Annotated[Path, AfterValidator(Path.expanduser)]
 """
 Path with a leading ``~`` expanded to the home directory of the user who loads the settings.
 
 :meta hide-value:
 """
-type FailurePhase = Literal['append', 'keys', 'restore']
+FailurePhase: TypeAlias = Literal['append', 'keys', 'restore']
 """
 Step of a Secure Boot variable write that failed.
 
 :meta hide-value:
 """
-type ResetPhase = Literal['done', 'dumped', 'rehearsed']
+ResetPhase: TypeAlias = Literal['done', 'dumped', 'rehearsed']
 """
 How far a Secure Boot reset went.
 
 :meta hide-value:
 """
-type SettingsSection = Literal['', 'build', 'drives', 'image', 'sync_vault', 'vm']
+SettingsSection: TypeAlias = Literal['', 'build', 'drives', 'image', 'sync_vault', 'vm']
 """
 Section of the settings updated from command line options (empty for top-level settings).
 

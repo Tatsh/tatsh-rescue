@@ -54,9 +54,8 @@ def runner() -> CliRunner:
 
 
 @pytest.fixture(autouse=True)
-def isolated_config(
-    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
-) -> Path:
+def isolated_config(tmp_path_factory: pytest.TempPathFactory,
+                    monkeypatch: pytest.MonkeyPatch) -> Path:
     path = tmp_path_factory.mktemp('config') / 'config.toml'
     monkeypatch.setattr('tatsh_rescue.config.CONFIG_PATH', path)
     monkeypatch.setattr('tatsh_rescue.main.CONFIG_PATH', path)
@@ -67,22 +66,31 @@ def isolated_config(
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     return Settings.model_validate({
-        'build': {'work_dir': tmp_path / 'work'},
+        'build': {
+            'work_dir': tmp_path / 'work'
+        },
         'data_dir': tmp_path / 'files',
-        'drives': {'vault_mount': tmp_path / 'mnt'},
-        'known_hosts': {'path': tmp_path / 'known_hosts'},
+        'drives': {
+            'vault_mount': tmp_path / 'mnt'
+        },
+        'known_hosts': {
+            'path': tmp_path / 'known_hosts'
+        },
         'secure_boot': {
             'efivars_dir': tmp_path / 'efivars',
             'signing_certificate': tmp_path / 'keys' / 'recovery-db' / 'db.crt',
-            'signing_key': tmp_path / 'keys' / 'recovery-db' / 'db.key',
+            'signing_key': tmp_path / 'keys' / 'recovery-db' / 'db.key'
         },
         'sync-vault': {
             'etc_dir': tmp_path / 'etc',
             'networkmanager_dir': tmp_path / 'nm',
             'shared_dir': tmp_path / 'keys',
-            'ssh_dir': tmp_path / 'ssh',
+            'ssh_dir': tmp_path / 'ssh'
         },
-        'vm': {'serial_log': tmp_path / 'serial.log', 'test_image': tmp_path / 'test.img'},
+        'vm': {
+            'serial_log': tmp_path / 'serial.log',
+            'test_image': tmp_path / 'test.img'
+        }
     })
 
 
@@ -90,32 +98,29 @@ def settings(tmp_path: Path) -> Settings:
 def aliased(settings: Settings) -> Settings:
     return settings.model_copy(
         update={
-            'known_hosts': settings.known_hosts.model_copy(
-                update={
-                    'aliases': {
-                        'alpha': ('alpha', 'alpha-wifi'),
-                        'beta': ('beta', 'beta.example.com'),
-                        'nowhere': ('nowhere',),
-                        'this-host': ('this-host',),
-                    }
-                }
-            )
-        }
-    )
+            'known_hosts':
+                settings.known_hosts.model_copy(
+                    update={
+                        'aliases': {
+                            'alpha': ('alpha', 'alpha-wifi'),
+                            'beta': ('beta', 'beta.example.com'),
+                            'nowhere': ('nowhere',),
+                            'this-host': ('this-host',)
+                        }
+                    })
+        })
 
 
 @pytest.fixture
 def manifest() -> Manifest:
-    return Manifest(
-        built='2026-12-15T00:00:00Z',
-        kernel='6.18.67-gentoo-dist',
-        root_hash='0123456789abcdef' * 4,
-        root_size=1024,
-        root_uuid='01234567-89ab-cdef-0123-456789abcdef',
-        signer='subject=CN=tatsh-rescue recovery drive signing key 2026',
-        stage3='stage3-amd64-systemd-20261213T170451Z.tar.xz',
-        verity_uuid='01234567-89ab-cdef-0123-456789abcdef',
-    )
+    return Manifest(built='2026-12-15T00:00:00Z',
+                    kernel='6.18.67-gentoo-dist',
+                    root_hash='0123456789abcdef' * 4,
+                    root_size=1024,
+                    root_uuid='01234567-89ab-cdef-0123-456789abcdef',
+                    signer='subject=CN=tatsh-rescue recovery drive signing key 2026',
+                    stage3='stage3-amd64-systemd-20261213T170451Z.tar.xz',
+                    verity_uuid='01234567-89ab-cdef-0123-456789abcdef')
 
 
 @pytest.fixture
@@ -200,112 +205,98 @@ def not_root(mocker: MockerFixture) -> None:
 
 @pytest.fixture
 def drive() -> Drive:
-    return Drive(
-        device=Path('/dev/sdb'),
-        partitions={
-            'rescue-esp': Path('/dev/sdb1'),
-            'rescue-root': Path('/dev/sdb2'),
-            'rescue-verity': Path('/dev/sdb3'),
-            'rescue-vault': Path('/dev/sdb4'),
-        },
-        serial='SERIAL1',
-        size=32 * 1024**3,
-    )
+    return Drive(device=Path('/dev/sdb'),
+                 partitions={
+                     'rescue-esp': Path('/dev/sdb1'),
+                     'rescue-root': Path('/dev/sdb2'),
+                     'rescue-verity': Path('/dev/sdb3'),
+                     'rescue-vault': Path('/dev/sdb4')
+                 },
+                 serial='SERIAL1',
+                 size=32 * 1024 ** 3)
 
 
 @pytest.fixture
 def lsblk_devices() -> list[LsblkDevice]:
-    return [
-        {
-            'children': [
-                {
-                    'mountpoints': [None],
-                    'name': '/dev/sdb1',
-                    'partlabel': 'rescue-esp',
-                    'serial': None,
-                    'size': 1024**3,
-                    'tran': None,
-                    'type': 'part',
-                },
-                {
-                    'mountpoints': ['/run/media/user/disk'],
-                    'name': '/dev/sdb2',
-                    'partlabel': 'rescue-root',
-                    'serial': None,
-                    'size': 8 * 1024**3,
-                    'tran': None,
-                    'type': 'part',
-                },
-                {
-                    'mountpoints': [None],
-                    'name': '/dev/sdb3',
-                    'partlabel': 'rescue-verity',
-                    'serial': None,
-                    'size': 512 * 1024**2,
-                    'tran': None,
-                    'type': 'part',
-                },
-                {
-                    'mountpoints': [None],
-                    'name': '/dev/sdb4',
-                    'partlabel': 'rescue-vault',
-                    'serial': None,
-                    'size': 20 * 1024**3,
-                    'tran': None,
-                    'type': 'part',
-                },
-                {
-                    'mountpoints': [None],
-                    'name': '/dev/sdb5',
-                    'partlabel': None,
-                    'serial': None,
-                    'size': 1024,
-                    'tran': None,
-                    'type': 'part',
-                },
-            ],
+    return [{
+        'children': [{
             'mountpoints': [None],
-            'name': '/dev/sdb',
-            'partlabel': None,
-            'serial': 'SERIAL1',
-            'size': 32 * 1024**3,
-            'tran': 'usb',
-            'type': 'disk',
-        },
-        {
+            'name': '/dev/sdb1',
+            'partlabel': 'rescue-esp',
+            'serial': None,
+            'size': 1024 ** 3,
+            'tran': None,
+            'type': 'part'
+        }, {
+            'mountpoints': ['/run/media/user/disk'],
+            'name': '/dev/sdb2',
+            'partlabel': 'rescue-root',
+            'serial': None,
+            'size': 8 * 1024 ** 3,
+            'tran': None,
+            'type': 'part'
+        }, {
             'mountpoints': [None],
-            'name': '/dev/sdc',
-            'partlabel': None,
-            'serial': 'OTHER',
-            'size': 64 * 1024**3,
-            'tran': 'usb',
-            'type': 'disk',
-        },
-        {
+            'name': '/dev/sdb3',
+            'partlabel': 'rescue-verity',
+            'serial': None,
+            'size': 512 * 1024 ** 2,
+            'tran': None,
+            'type': 'part'
+        }, {
             'mountpoints': [None],
-            'name': '/dev/sdd',
-            'partlabel': None,
-            'serial': 'SERIAL2',
-            'size': 32 * 1024**3,
-            'tran': 'usb',
-            'type': 'disk',
-        },
-        {
-            'mountpoints': ['/'],
-            'name': '/dev/nvme0n1',
-            'partlabel': None,
-            'serial': 'NVME',
-            'size': 1024**4,
-            'tran': 'nvme',
-            'type': 'disk',
-        },
-        {
+            'name': '/dev/sdb4',
+            'partlabel': 'rescue-vault',
+            'serial': None,
+            'size': 20 * 1024 ** 3,
+            'tran': None,
+            'type': 'part'
+        }, {
             'mountpoints': [None],
-            'name': '/dev/sde',
+            'name': '/dev/sdb5',
             'partlabel': None,
             'serial': None,
             'size': 1024,
-            'tran': 'usb',
-            'type': 'disk',
-        },
-    ]
+            'tran': None,
+            'type': 'part'
+        }],
+        'mountpoints': [None],
+        'name': '/dev/sdb',
+        'partlabel': None,
+        'serial': 'SERIAL1',
+        'size': 32 * 1024 ** 3,
+        'tran': 'usb',
+        'type': 'disk'
+    }, {
+        'mountpoints': [None],
+        'name': '/dev/sdc',
+        'partlabel': None,
+        'serial': 'OTHER',
+        'size': 64 * 1024 ** 3,
+        'tran': 'usb',
+        'type': 'disk'
+    }, {
+        'mountpoints': [None],
+        'name': '/dev/sdd',
+        'partlabel': None,
+        'serial': 'SERIAL2',
+        'size': 32 * 1024 ** 3,
+        'tran': 'usb',
+        'type': 'disk'
+    }, {
+        'mountpoints': ['/'],
+        'name': '/dev/nvme0n1',
+        'partlabel': None,
+        'serial': 'NVME',
+        'size': 1024 ** 4,
+        'tran': 'nvme',
+        'type': 'disk'
+    }, {
+        'mountpoints': [None],
+        'name': '/dev/sde',
+        'partlabel': None,
+        'serial': None,
+        'size': 1024,
+        'tran': 'usb',
+        'type': 'disk'
+    }]

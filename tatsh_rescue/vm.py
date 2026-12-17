@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple, TypeVar
 import logging
 import os
 import re
@@ -24,24 +24,13 @@ if TYPE_CHECKING:
     from .devices import Drive
     from .vmbase import VMBackend
 
-__all__ = (
-    'BY_ID_DIR',
-    'DONE_MARKER',
-    'READY_MARKER',
-    'SELFTEST_COMMAND',
-    'SelfTestResult',
-    'backend_for',
-    'boot_and_test',
-    'by_id_link',
-    'check_drive',
-    'grant_drive_access',
-    'parse_results',
-    'power_off',
-    'run_selftest',
-    'secure_boot_lists',
-)
+__all__ = ('BY_ID_DIR', 'DONE_MARKER', 'READY_MARKER', 'SELFTEST_COMMAND', 'SelfTestResult',
+           'backend_for', 'boot_and_test', 'by_id_link', 'check_drive', 'grant_drive_access',
+           'parse_results', 'power_off', 'run_selftest', 'secure_boot_lists')
 
 log = logging.getLogger(__name__)
+
+_T = TypeVar('_T')
 
 READY_MARKER = 'tatsh-rescue-ready'
 """
@@ -81,7 +70,6 @@ class SelfTestResult(NamedTuple):
     """Checks that passed."""
     status: int
     """Exit status of the self-test script."""
-
     @property
     def ok(self) -> bool:
         """Whether every check passed."""
@@ -127,9 +115,9 @@ def parse_results(log_text: str) -> SelfTestResult | None:
     failed: list[str] = []
     for line in log_text.replace('\r', '').splitlines():
         if done := _DONE.match(line):
-            return SelfTestResult(
-                failed=tuple(failed), passed=tuple(passed), status=int(done['status'])
-            )
+            return SelfTestResult(failed=tuple(failed),
+                                  passed=tuple(passed),
+                                  status=int(done['status']))
         if result := _RESULT.match(line):
             (passed if result['status'] == 'PASS' else failed).append(result['name'])
     return None
@@ -237,9 +225,8 @@ async def grant_drive_access(settings: Settings, drive: Drive) -> None:
         log.info('This user already has read and write access to `%s`.', drive.device)
     else:
         user = os.environ.get('USER') or str(os.getuid())
-        await run(
-            *as_root(settings, 'setfacl', '-m', f'u:{user}:rw', str(drive.device)), interactive=True
-        )
+        await run(*as_root(settings, 'setfacl', '-m', f'u:{user}:rw', str(drive.device)),
+                  interactive=True)
         log.info('Read and write access to `%s` granted until it is unplugged.', drive.device)
 
 
@@ -260,9 +247,10 @@ async def _serial_text(settings: Settings) -> str:
     return await path.read_text(encoding='utf-8', errors='replace') if await path.exists() else ''
 
 
-async def run_selftest(
-    settings: Settings, backend: VMBackend, *, keep_running: bool = False
-) -> SelfTestResult:
+async def run_selftest(settings: Settings,
+                       backend: VMBackend,
+                       *,
+                       keep_running: bool = False) -> SelfTestResult:
     """
     Boot the prepared test machine, type the self-test into its console, and collect the result.
 
@@ -303,15 +291,12 @@ async def run_selftest(
             with anyio.move_on_after(settings.vm.boot_timeout) as boot:
                 await _poll(ready)
             if boot.cancelled_caught:
-                msg = (
-                    f'`{name}` did not show a shell prompt within {settings.vm.boot_timeout} '
-                    'seconds.'
-                )
+                msg = (f'`{name}` did not show a shell prompt within {settings.vm.boot_timeout} '
+                       'seconds.')
                 raise VMError(msg)
         with step('Run the self-test'):
             await backend.type_text(
-                f'{SELFTEST_COMMAND} >/dev/ttyS0 2>&1; echo "{DONE_MARKER} $?" >/dev/ttyS0\n'
-            )
+                f'{SELFTEST_COMMAND} >/dev/ttyS0 2>&1; echo "{DONE_MARKER} $?" >/dev/ttyS0\n')
 
             async def finished() -> SelfTestResult | None:
                 return parse_results(await _serial_text(settings))
@@ -325,9 +310,10 @@ async def run_selftest(
             await backend.power_off()
 
 
-async def boot_and_test(
-    settings: Settings, drive: Drive | None, *, keep_running: bool = False
-) -> SelfTestResult:
+async def boot_and_test(settings: Settings,
+                        drive: Drive | None,
+                        *,
+                        keep_running: bool = False) -> SelfTestResult:
     """
     Prepare the test machine for a drive or the test image, boot it, and run the self-test.
 
@@ -376,7 +362,7 @@ async def boot_and_test(
     return await run_selftest(settings, backend, keep_running=keep_running)
 
 
-async def _poll[T](check: Callable[[], Awaitable[T | None]]) -> T:
+async def _poll(check: Callable[[], Awaitable[_T | None]]) -> _T:
     while True:
         if (value := await check()) is not None:
             return value

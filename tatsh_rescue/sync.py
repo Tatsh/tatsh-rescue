@@ -58,9 +58,8 @@ async def _copy(source: Path, dest: Path) -> None:
 async def _luks(settings: Settings, drive: Drive, host: Path) -> None:
     vault = drive.partition(settings.drives.vault_label)
     try:
-        devices = (
-            await output('blkid', '--match-token', 'TYPE=crypto_LUKS', '--output', 'device')
-        ).split()
+        devices = (await output('blkid', '--match-token', 'TYPE=crypto_LUKS', '--output',
+                                'device')).split()
     except CommandFailed:
         devices = []
     for device in devices:
@@ -68,19 +67,13 @@ async def _luks(settings: Settings, drive: Drive, host: Path) -> None:
             continue
         uuid = (await output('cryptsetup', 'luksUUID', device)).strip()
         await anyio.Path(host / 'luks').mkdir(mode=0o700, parents=True, exist_ok=True)
-        await run(
-            'cryptsetup',
-            'luksHeaderBackup',
-            device,
-            '--header-backup-file',
-            str(host / 'luks' / f'{uuid}.header'),
-        )
-        await anyio.Path(host / 'luks' / f'{uuid}.dump').write_text(
-            await output('cryptsetup', 'luksDump', device), encoding='utf-8'
-        )
-        await anyio.Path(host / 'luks' / f'{uuid}.device').write_text(
-            f'{device}\n', encoding='utf-8'
-        )
+        await run('cryptsetup', 'luksHeaderBackup', device, '--header-backup-file',
+                  str(host / 'luks' / f'{uuid}.header'))
+        await anyio.Path(host / 'luks' / f'{uuid}.dump').write_text(await output(
+            'cryptsetup', 'luksDump', device),
+                                                                    encoding='utf-8')
+        await anyio.Path(host / 'luks' / f'{uuid}.device').write_text(f'{device}\n',
+                                                                      encoding='utf-8')
 
 
 async def _disks(drive: Drive, host: Path) -> None:
@@ -97,10 +90,9 @@ async def _disks(drive: Drive, host: Path) -> None:
             log.debug('`%s` does not have a partition table.', name)
             continue
         await (disks / f'{Path(name).name}.sfdisk').write_text(table, encoding='utf-8')
-    await (disks / 'lsblk.txt').write_text(
-        await output('lsblk', '--fs', '--output', '+PARTLABEL,PARTUUID,SERIAL,MODEL'),
-        encoding='utf-8',
-    )
+    await (disks / 'lsblk.txt').write_text(await output('lsblk', '--fs', '--output',
+                                                        '+PARTLABEL,PARTUUID,SERIAL,MODEL'),
+                                           encoding='utf-8')
 
 
 async def _efivars(settings: Settings, host: Path) -> None:
@@ -151,20 +143,15 @@ async def _wifi(settings: Settings, stage_dir: Path) -> None:
 async def _tool(settings: Settings, stage_dir: Path) -> None:
     tool = stage_dir / 'tatsh-rescue'
     source = Path(__file__).parent
-    await anyio.to_thread.run_sync(
-        lambda: shutil.copytree(
-            source, tool / 'src' / source.name, ignore=shutil.ignore_patterns('__pycache__')
-        )
-    )
-    await anyio.Path(tool / 'requirements.txt').write_text(
-        ''.join(f'{r}\n' for r in runtime_requirements()), encoding='utf-8'
-    )
-    await anyio.Path(tool / 'settings.json').write_text(
-        settings.model_dump_json(indent=2) + '\n', encoding='utf-8'
-    )
-    await anyio.Path(stage_dir / 'README.md').write_bytes(
-        await read_data(settings, 'vault-README.md')
-    )
+    await anyio.to_thread.run_sync(lambda: shutil.copytree(
+        source, tool / 'src' / source.name, ignore=shutil.ignore_patterns('__pycache__')))
+    await anyio.Path(tool / 'requirements.txt').write_text(''.join(
+        f'{r}\n' for r in runtime_requirements()),
+                                                           encoding='utf-8')
+    await anyio.Path(tool / 'settings.json').write_text(settings.model_dump_json(indent=2) + '\n',
+                                                        encoding='utf-8')
+    await anyio.Path(stage_dir / 'README.md').write_bytes(await read_data(
+        settings, 'vault-README.md'))
 
 
 async def stage(settings: Settings, drive: Drive, stage_dir: Path) -> None:
@@ -194,17 +181,15 @@ async def stage(settings: Settings, drive: Drive, stage_dir: Path) -> None:
 
 
 async def _rsync(source: str, dest: str, *extra: str, dry_run: bool) -> None:
-    await run(
-        'rsync',
-        '--archive',
-        '--checksum',
-        '--itemize-changes',
-        *(('--dry-run',) if dry_run else ()),
-        *extra,
-        source,
-        dest,
-        interactive=True,
-    )
+    await run('rsync',
+              '--archive',
+              '--checksum',
+              '--itemize-changes',
+              *(('--dry-run',) if dry_run else ()),
+              *extra,
+              source,
+              dest,
+              interactive=True)
 
 
 async def sync_vault(settings: Settings, drive: Drive, *, apply: bool = False) -> None:
@@ -235,9 +220,8 @@ async def sync_vault(settings: Settings, drive: Drive, *, apply: bool = False) -
         log.info('Lines starting with `>` or `c` would be copied (dry run).')
 
 
-async def _sync(
-    settings: Settings, drive: Drive, target: Path, *, dry_run: bool, was_mounted: bool
-) -> None:
+async def _sync(settings: Settings, drive: Drive, target: Path, *, dry_run: bool,
+                was_mounted: bool) -> None:
     async with anyio.TemporaryDirectory() as tmp:
         stage_dir = Path(tmp) / 'stage'
         await anyio.Path(stage_dir).mkdir(mode=0o700)
@@ -252,9 +236,8 @@ async def _sync(
                 await unmount_vault(settings, drive)
 
 
-async def _copy_into_vault(
-    settings: Settings, stage_dir: Path, target: Path, *, dry_run: bool
-) -> None:
+async def _copy_into_vault(settings: Settings, stage_dir: Path, target: Path, *,
+                           dry_run: bool) -> None:
     await _rsync(f'{stage_dir}/', f'{target}/', _RSYNC_MODES, dry_run=dry_run)
     sync = settings.sync_vault
     if await anyio.Path(sync.shared_dir).is_dir():
@@ -263,11 +246,8 @@ async def _copy_into_vault(
         host_files = anyio.Path(target) / os.uname().nodename / sync.host_files_vault_dir
         if not dry_run:
             await host_files.mkdir(mode=0o700, parents=True, exist_ok=True)
-        excluded = (
-            (f'--exclude=/{sync.shared_dir.relative_to(sync.host_files_dir)}',)
-            if sync.shared_dir.is_relative_to(sync.host_files_dir)
-            else ()
-        )
+        excluded = ((f'--exclude=/{sync.shared_dir.relative_to(sync.host_files_dir)}',)
+                    if sync.shared_dir.is_relative_to(sync.host_files_dir) else ())
         await _rsync(f'{sync.host_files_dir}/', f'{host_files}/', *excluded, dry_run=dry_run)
     if not dry_run:
         await run('btrfs', 'filesystem', 'sync', str(target))

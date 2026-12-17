@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from datetime import timedelta
 from functools import wraps
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ParamSpec
 import json
 import logging
 import os
@@ -53,6 +53,8 @@ if TYPE_CHECKING:
     from .typing import SettingsSection
 
 __all__ = ('IMAGE_SETTINGS_PATH', 'main')
+
+_P = ParamSpec('_P')
 
 IMAGE_SETTINGS_PATH = Path('/') / IMAGE_SETTINGS
 """Settings installed in the rescue system, used when there is no configuration file.
@@ -102,9 +104,10 @@ def _progress(*, enabled: bool) -> Generator[None]:
             root.handlers = handlers
 
 
-def _async_command[**P](
-    *, progress: bool = False
-) -> Callable[[Callable[P, Coroutine[None, None, None]]], Callable[P, None]]:
+def _async_command(
+    *,
+    progress: bool = False
+) -> Callable[[Callable[_P, Coroutine[None, None, None]]], Callable[_P, None]]:
     """
     Run an async command and report expected failures without a traceback.
 
@@ -115,13 +118,12 @@ def _async_command[**P](
 
     Returns
     -------
-    Callable[[Callable[P, Coroutine[None, None, None]]], Callable[P, None]]
+    Callable[[Callable[_P, Coroutine[None, None, None]]], Callable[_P, None]]
         Decorator that makes a synchronous function for Click.
     """
-
-    def decorator(fn: Callable[P, Coroutine[None, None, None]]) -> Callable[P, None]:
+    def decorator(fn: Callable[_P, Coroutine[None, None, None]]) -> Callable[_P, None]:
         @wraps(fn)
-        def wrapper(*args: P.args, **kwargs: P.kwargs) -> None:
+        def wrapper(*args: _P.args, **kwargs: _P.kwargs) -> None:
             ctx = click.get_current_context()
             enabled = progress and os.isatty(_STDERR_FD) and not ctx.find_root().params.get('debug')
             try:
@@ -189,9 +191,9 @@ async def _as_root_if_needed(ctx: click.Context, settings: Settings) -> None:
         With the exit status of the root process, when one was started.
     """
     if not is_root():
-        raise click.exceptions.Exit(
-            await run_as_root(settings, sys.argv[1:], debug=ctx.find_root().params['debug'])
-        )
+        raise click.exceptions.Exit(await run_as_root(settings,
+                                                      sys.argv[1:],
+                                                      debug=ctx.find_root().params['debug']))
 
 
 def _require_root() -> None:
@@ -201,9 +203,9 @@ def _require_root() -> None:
 
 
 def _enable_debug(
-    ctx: click.Context,
-    _: click.Parameter,
-    value: bool,  # ruff: ignore[boolean-type-hint-positional-argument]
+        ctx: click.Context,
+        _: click.Parameter,
+        value: bool  # ruff: ignore[boolean-type-hint-positional-argument]
 ) -> None:
     if value:
         ctx.find_root().params['debug'] = True
@@ -213,14 +215,11 @@ def _enable_debug(
 def _add_debug_option(command: click.Command) -> None:
     if not any(param.name == 'debug' for param in command.params):
         command.params.append(
-            click.Option(
-                ('-d', '--debug'),
-                callback=_enable_debug,
-                expose_value=False,
-                help='Enable debug level logging.',
-                is_flag=True,
-            )
-        )
+            click.Option(('-d', '--debug'),
+                         callback=_enable_debug,
+                         expose_value=False,
+                         help='Enable debug level logging.',
+                         is_flag=True))
 
 
 class _DebugCommand(click.Command):
@@ -243,20 +242,17 @@ class _DebugGroup(click.Group):
     '-c',
     '--config',
     help='Configuration file (defaults to config.toml in the user configuration directory).',
-    type=click.Path(dir_okay=False, path_type=Path),
-)
+    type=click.Path(dir_okay=False, path_type=Path))
 @click.option('-d', '--debug', help='Enable debug level logging.', is_flag=True)
-@click.option(
-    '--settings-json', hidden=True, type=click.Path(dir_okay=False, exists=True, path_type=Path)
-)
+@click.option('--settings-json',
+              hidden=True,
+              type=click.Path(dir_okay=False, exists=True, path_type=Path))
 @click.pass_context
-def main(
-    ctx: click.Context,
-    config: Path | None = None,
-    settings_json: Path | None = None,
-    *,
-    debug: bool = False,
-) -> None:
+def main(ctx: click.Context,
+         config: Path | None = None,
+         settings_json: Path | None = None,
+         *,
+         debug: bool = False) -> None:
     """Build, write, maintain, and test a signed Gentoo rescue drive."""
     _setup_logging(debug=debug)
     ctx.obj = _load(config, settings_json)
@@ -267,8 +263,7 @@ def main(
 def config_command(ctx: click.Context) -> None:
     """Show the settings in effect, as JSON."""
     click.echo(
-        json.dumps(ctx.ensure_object(Settings).model_dump(mode='json'), indent=2, sort_keys=True)
-    )
+        json.dumps(ctx.ensure_object(Settings).model_dump(mode='json'), indent=2, sort_keys=True))
 
 
 @main.command('drives')
@@ -293,25 +288,21 @@ def _echo_rehearsal(steps: Iterable[str], action: str) -> None:
 
 @main.command('build')
 @click.option('--apply', is_flag=True, help='Build. Otherwise only check and list the steps.')
-@click.option(
-    '--fresh', is_flag=True, help='Delete the chroot and output and start from a new stage3.'
-)
+@click.option('--fresh',
+              is_flag=True,
+              help='Delete the chroot and output and start from a new stage3.')
 @click.option('--no-cache', is_flag=True, help='Do not use the HTTP cache for the stage3 list.')
-@click.option(
-    '--work-dir',
-    help='Build directory (root/ is the chroot, out/ the result).',
-    type=click.Path(file_okay=False, path_type=Path),
-)
+@click.option('--work-dir',
+              help='Build directory (root/ is the chroot, out/ the result).',
+              type=click.Path(file_okay=False, path_type=Path))
 @click.pass_context
 @_async_command(progress=True)
-async def build_command(
-    ctx: click.Context,
-    work_dir: Path | None = None,
-    *,
-    apply: bool = False,
-    fresh: bool = False,
-    no_cache: bool = False,
-) -> None:
+async def build_command(ctx: click.Context,
+                        work_dir: Path | None = None,
+                        *,
+                        apply: bool = False,
+                        fresh: bool = False,
+                        no_cache: bool = False) -> None:
     """
     Build the rescue system and sign it with the recovery key.
 
@@ -320,9 +311,10 @@ async def build_command(
     """
     settings = _settings(ctx, 'build', work_dir=work_dir)
     await _as_root_if_needed(ctx, settings)
-    async with cached_session(
-        aio=True, app_name=APP_NAME, expire_after=timedelta(minutes=10), no_cache=no_cache
-    ) as session:
+    async with cached_session(aio=True,
+                              app_name=APP_NAME,
+                              expire_after=timedelta(minutes=10),
+                              no_cache=no_cache) as session:
         if not apply:
             _echo_rehearsal(await rehearse_build(settings, session, fresh=fresh), 'build')
             return
@@ -353,9 +345,11 @@ def _check_image_or_drive(drive: str | None, *, image: bool) -> None:
 @click.option('--image', is_flag=True, help='Write the test image instead of a drive.')
 @click.pass_context
 @_async_command(progress=True)
-async def write_command(
-    ctx: click.Context, drive: str | None = None, *, apply: bool = False, image: bool = False
-) -> None:
+async def write_command(ctx: click.Context,
+                        drive: str | None = None,
+                        *,
+                        apply: bool = False,
+                        image: bool = False) -> None:
     """
     Write the last build to DRIVE (a serial number or a device) or to the test image.
 
@@ -384,39 +378,33 @@ async def write_command(
         found = await find_drive(settings.drives, drive)
         manifest = await write_drive(settings, found, _confirm_erase)
     click.echo(
-        f'{found.serial} has the build of {manifest.built} (root hash {manifest.root_hash}).'
-    )
+        f'{found.serial} has the build of {manifest.built} (root hash {manifest.root_hash}).')
 
 
 @main.command('sync-vault')
 @_DRIVE_ARGUMENT
-@click.option(
-    '--apply', is_flag=True, help='Copy into the vault. Otherwise only list what would be copied.'
-)
+@click.option('--apply',
+              is_flag=True,
+              help='Copy into the vault. Otherwise only list what would be copied.')
 @click.option(
     '--host-files-dir',
     help='Directory saved under <host>/stuff (sync-vault.host_files_vault_dir) in the vault.',
-    type=click.Path(file_okay=False, path_type=Path),
-)
-@click.option(
-    '--shared-dir',
-    help='Directory merged into the vault root (shared keys).',
-    type=click.Path(file_okay=False, path_type=Path),
-)
+    type=click.Path(file_okay=False, path_type=Path))
+@click.option('--shared-dir',
+              help='Directory merged into the vault root (shared keys).',
+              type=click.Path(file_okay=False, path_type=Path))
 @click.option('--image', is_flag=True, help='Save into the vault of the test image.')
 @click.option('--wallet-user', help='Desktop user whose KWallet has the Wi-Fi passwords.')
 @click.pass_context
 @_async_command(progress=True)
-async def sync_vault_command(
-    ctx: click.Context,
-    drive: str | None = None,
-    host_files_dir: Path | None = None,
-    shared_dir: Path | None = None,
-    wallet_user: str | None = None,
-    *,
-    apply: bool = False,
-    image: bool = False,
-) -> None:
+async def sync_vault_command(ctx: click.Context,
+                             drive: str | None = None,
+                             host_files_dir: Path | None = None,
+                             shared_dir: Path | None = None,
+                             wallet_user: str | None = None,
+                             *,
+                             apply: bool = False,
+                             image: bool = False) -> None:
     """
     Save the recovery material of this machine into the vault of DRIVE or of the test image.
 
@@ -424,13 +412,11 @@ async def sync_vault_command(
     selected /etc files, and Wi-Fi profiles are copied. Files in the vault are never deleted.
     Without --apply, the vault is opened read-only and the changes are only listed. Runs as root.
     """
-    settings = _settings(
-        ctx,
-        'sync_vault',
-        host_files_dir=host_files_dir,
-        shared_dir=shared_dir,
-        wallet_user=wallet_user,
-    )
+    settings = _settings(ctx,
+                         'sync_vault',
+                         host_files_dir=host_files_dir,
+                         shared_dir=shared_dir,
+                         wallet_user=wallet_user)
     _check_image_or_drive(drive, image=image)
     await _as_root_if_needed(ctx, settings)
     if image:
@@ -441,13 +427,11 @@ async def sync_vault_command(
 
 
 @main.command('known-hosts')
-@click.option(
-    '--source',
-    default=Path('~/.ssh/known_hosts').expanduser(),
-    help='Known hosts file with trusted keys.',
-    show_default=True,
-    type=click.Path(dir_okay=False, exists=True, path_type=Path),
-)
+@click.option('--source',
+              default=Path('~/.ssh/known_hosts').expanduser(),
+              help='Known hosts file with trusted keys.',
+              show_default=True,
+              type=click.Path(dir_okay=False, exists=True, path_type=Path))
 @click.pass_context
 @_async_command()
 async def known_hosts_command(ctx: click.Context, source: Path) -> None:
@@ -460,24 +444,22 @@ async def known_hosts_command(ctx: click.Context, source: Path) -> None:
 @main.command('update')
 @_DRIVE_ARGUMENT
 @click.option('--apply', is_flag=True, help='Build and write. Otherwise each step rehearses.')
-@click.option(
-    '--fresh', is_flag=True, help='Delete the chroot and output and start from a new stage3.'
-)
+@click.option('--fresh',
+              is_flag=True,
+              help='Delete the chroot and output and start from a new stage3.')
 @click.option('--image', is_flag=True, help='Write the test image instead of a drive.')
 @click.option('--skip-build', is_flag=True, help='Write the last build without building.')
 @click.option('--sync-vault', 'sync_', is_flag=True, help='Also save this machine into the vault.')
 @click.pass_context
 @_async_command()
-async def update_command(
-    ctx: click.Context,
-    drive: str | None = None,
-    *,
-    apply: bool = False,
-    fresh: bool = False,
-    image: bool = False,
-    skip_build: bool = False,
-    sync_: bool = False,
-) -> None:
+async def update_command(ctx: click.Context,
+                         drive: str | None = None,
+                         *,
+                         apply: bool = False,
+                         fresh: bool = False,
+                         image: bool = False,
+                         skip_build: bool = False,
+                         sync_: bool = False) -> None:
     """
     Build, then write DRIVE (by default the USB drive with the rescue layout) or the test image.
 
@@ -485,19 +467,16 @@ async def update_command(
     --apply, each step rehearses.
     """
     _check_image_or_drive(drive, image=image)
-    serial = await update(
-        _settings(ctx),
-        drive,
-        apply=apply,
-        debug=ctx.find_root().params['debug'],
-        fresh=fresh,
-        image=image,
-        skip_build=skip_build,
-        sync=sync_,
-    )
+    serial = await update(_settings(ctx),
+                          drive,
+                          apply=apply,
+                          debug=ctx.find_root().params['debug'],
+                          fresh=fresh,
+                          image=image,
+                          skip_build=skip_build,
+                          sync=sync_)
     click.echo(
-        f'Updated {serial}.' if apply else f'Rehearsal of {serial} finished. Run with --apply.'
-    )
+        f'Updated {serial}.' if apply else f'Rehearsal of {serial} finished. Run with --apply.')
 
 
 @main.group('vault')
@@ -507,50 +486,43 @@ def vault_group() -> None:
 
 @vault_group.command('mount')
 @_DRIVE_ARGUMENT
-@click.option(
-    '--keyring/--no-keyring',
-    'use_keyring',
-    default=None,
-    help='Read the passphrase from the keyring when one is stored.',
-)
-@click.option(
-    '--mount-point',
-    help='Where the vault is mounted.',
-    type=click.Path(file_okay=False, path_type=Path),
-)
+@click.option('--keyring/--no-keyring',
+              'use_keyring',
+              default=None,
+              help='Read the passphrase from the keyring when one is stored.')
+@click.option('--mount-point',
+              help='Where the vault is mounted.',
+              type=click.Path(file_okay=False, path_type=Path))
 @click.option('-r', '--read-only', help='Open and mount the vault read-only.', is_flag=True)
 @click.pass_context
 @_async_command()
-async def vault_mount_command(
-    ctx: click.Context,
-    drive: str | None = None,
-    mount_point: Path | None = None,
-    *,
-    read_only: bool = False,
-    use_keyring: bool | None = None,
-) -> None:
+async def vault_mount_command(ctx: click.Context,
+                              drive: str | None = None,
+                              mount_point: Path | None = None,
+                              *,
+                              read_only: bool = False,
+                              use_keyring: bool | None = None) -> None:
     """Open and mount the vault of DRIVE (a serial number or a device)."""
-    settings = _settings(
-        ctx, 'drives', passphrase_from_keyring=use_keyring, vault_mount=mount_point
-    )
-    target = await mount_vault(
-        settings, await find_drive(settings.drives, drive), read_only=read_only
-    )
+    settings = _settings(ctx,
+                         'drives',
+                         passphrase_from_keyring=use_keyring,
+                         vault_mount=mount_point)
+    target = await mount_vault(settings,
+                               await find_drive(settings.drives, drive),
+                               read_only=read_only)
     click.echo(target)
 
 
 @vault_group.command('unmount')
 @_DRIVE_ARGUMENT
-@click.option(
-    '--mount-point',
-    help='Where the vault is mounted.',
-    type=click.Path(file_okay=False, path_type=Path),
-)
+@click.option('--mount-point',
+              help='Where the vault is mounted.',
+              type=click.Path(file_okay=False, path_type=Path))
 @click.pass_context
 @_async_command()
-async def vault_unmount_command(
-    ctx: click.Context, drive: str | None = None, mount_point: Path | None = None
-) -> None:
+async def vault_unmount_command(ctx: click.Context,
+                                drive: str | None = None,
+                                mount_point: Path | None = None) -> None:
     """
     Unmount and close the vault.
 
@@ -591,9 +563,10 @@ def secureboot_group() -> None:
 @click.option('--apply', is_flag=True, help='Create the keys in DIRECTORY.')
 @click.pass_context
 @_async_command()
-async def secureboot_keys_command(
-    ctx: click.Context, directory: Path | None = None, *, apply: bool = False
-) -> None:
+async def secureboot_keys_command(ctx: click.Context,
+                                  directory: Path | None = None,
+                                  *,
+                                  apply: bool = False) -> None:
     """
     Create the shared keys in DIRECTORY (defaults to the shared directory of the sync settings).
 
@@ -602,9 +575,9 @@ async def secureboot_keys_command(
     """
     settings = _settings(ctx)
     await _as_root_if_needed(ctx, settings)
-    for check in await generate_keys(
-        settings, directory or settings.sync_vault.shared_dir, apply=apply
-    ):
+    for check in await generate_keys(settings,
+                                     directory or settings.sync_vault.shared_dir,
+                                     apply=apply):
         click.echo(f'{check.path}: {check.subject} ({check.fingerprint})')
     if not apply:
         click.echo('Rehearsal finished. Run with --apply to create the keys.')
@@ -616,9 +589,11 @@ async def secureboot_keys_command(
 @click.option('--host', help='Directory name of this machine in the vault.')
 @click.pass_context
 @_async_command(progress=True)
-async def secureboot_reset_command(
-    ctx: click.Context, vault: Path, host: str | None = None, *, apply: bool = False
-) -> None:
+async def secureboot_reset_command(ctx: click.Context,
+                                   vault: Path,
+                                   host: str | None = None,
+                                   *,
+                                   apply: bool = False) -> None:
     """
     Move this machine to the shared keys in VAULT. Run it again after each step.
 
@@ -661,8 +636,7 @@ async def secureboot_find_keys_command(ctx: click.Context, roots: tuple[Path, ..
             case None, _:
                 click.echo(
                     f'ENCRYPTED OR UNREADABLE  {key.path}  (try `openssl pkey -in FILE -pubout '
-                    '-outform DER | sha256sum`)'
-                )
+                    '-outform DER | sha256sum`)')
             case fingerprint, (_, *_) as labels:
                 click.echo(f'MATCH  {fingerprint}  {key.path}  <- {"; ".join(labels)}')
             case _:
@@ -670,8 +644,7 @@ async def secureboot_find_keys_command(ctx: click.Context, roots: tuple[Path, ..
     matched = sum(1 for key in found if key.enrolled)
     click.echo(
         f'{matched} files match an enrolled key. PK and KEK matter. db is the signing key of the '
-        'UKI.'
-    )
+        'UKI.')
 
 
 @main.group('vm')
@@ -681,35 +654,29 @@ def vm_group() -> None:
 
 @vm_group.command('test')
 @_DRIVE_ARGUMENT
-@click.option(
-    '--backend',
-    type=click.Choice(('qemu', 'virtualbox')),
-    help='Virtual machine program (vm.backend).',
-)
+@click.option('--backend',
+              type=click.Choice(('qemu', 'virtualbox')),
+              help='Virtual machine program (vm.backend).')
 @click.option('--cpus', type=click.IntRange(min=1), help='Processors of the test machine.')
-@click.option(
-    '--hidden/--no-hidden',
-    default=None,
-    help='Run the machine without a window. --debug implies --no-hidden.',
-)
-@click.option(
-    '--keep-running', is_flag=True, help='Do not power off the machine after the self-test.'
-)
+@click.option('--hidden/--no-hidden',
+              default=None,
+              help='Run the machine without a window. --debug implies --no-hidden.')
+@click.option('--keep-running',
+              is_flag=True,
+              help='Do not power off the machine after the self-test.')
 @click.option('--memory', type=click.IntRange(min=256), help='Memory of the test machine in MiB.')
 @click.option('--name', help='Name of the test machine.')
 @click.pass_context
 @_async_command(progress=True)
-async def vm_test_command(
-    ctx: click.Context,
-    drive: str | None = None,
-    backend: str | None = None,
-    cpus: int | None = None,
-    memory: int | None = None,
-    name: str | None = None,
-    *,
-    hidden: bool | None = None,
-    keep_running: bool = False,
-) -> None:
+async def vm_test_command(ctx: click.Context,
+                          drive: str | None = None,
+                          backend: str | None = None,
+                          cpus: int | None = None,
+                          memory: int | None = None,
+                          name: str | None = None,
+                          *,
+                          hidden: bool | None = None,
+                          keep_running: bool = False) -> None:
     """
     Boot DRIVE (or the test image without DRIVE) with Secure Boot and run the self-test.
 
@@ -718,9 +685,13 @@ async def vm_test_command(
     """
     if hidden is None and ctx.find_root().params['debug']:
         hidden = False
-    settings = _settings(
-        ctx, 'vm', backend=backend, cpus=cpus, hidden=hidden, memory=memory, name=name
-    )
+    settings = _settings(ctx,
+                         'vm',
+                         backend=backend,
+                         cpus=cpus,
+                         hidden=hidden,
+                         memory=memory,
+                         name=name)
     found = None if drive is None else await find_drive(settings.drives, drive)
     result = await boot_and_test(settings, found, keep_running=keep_running)
     for check in result.failed:
@@ -778,36 +749,29 @@ async def rescue_login_command(ctx: click.Context) -> None:
     click.echo(
         f'The SSH server is {"on" if running else "off"}. Compare these host key fingerprints '
         'when you connect:',
-        err=True,
-    )
+        err=True)
     for line in await host_key_fingerprints():
         click.echo(f'  {line}', err=True)
     if not running:
         click.echo(
             'To start it, set a root password with `passwd`, then run `systemctl start sshd`.',
-            err=True,
-        )
+            err=True)
     click.echo('Run `ip -brief address` to list the addresses.', err=True)
-    click.echo(
-        'Run `drop-privs` for an unprivileged shell as a throwaway user, removed on exit.', err=True
-    )
+    click.echo('Run `drop-privs` for an unprivileged shell as a throwaway user, removed on exit.',
+               err=True)
     click.echo(
         f'Save logs and files encrypted in {settings.image.vault_mount}/logs after '
         '`tatsh-rescue rescue vault open`, then run `tatsh-rescue rescue vault close`.',
-        err=True,
-    )
-    answer = click.prompt(
-        'Load Wi-Fi profiles and the SSH keys from the vault now? [y/N]',
-        default='',
-        err=True,
-        show_default=False,
-    )
+        err=True)
+    answer = click.prompt('Load Wi-Fi profiles and the SSH keys from the vault now? [y/N]',
+                          default='',
+                          err=True,
+                          show_default=False)
     if not (accept := answer in _YES):
         click.echo(
             'Skipped. Later, run `tatsh-rescue rescue load`, `eval "$(ssh-agent -s)"`, and '
             '`ssh-add`.',
-            err=True,
-        )
+            err=True)
     click.echo(await offer_login(settings, accept=accept), nl=False)
 
 
@@ -834,9 +798,11 @@ async def rescue_vault_close_command(ctx: click.Context) -> None:
     await close_vault(_settings(ctx))
 
 
-@rescue_group.command(
-    'dig', context_settings={'allow_extra_args': True, 'ignore_unknown_options': True}
-)
+@rescue_group.command('dig',
+                      context_settings={
+                          'allow_extra_args': True,
+                          'ignore_unknown_options': True
+                      })
 @click.argument('args', nargs=-1, type=click.UNPROCESSED)
 @click.pass_context
 @_async_command()
@@ -860,8 +826,7 @@ async def rescue_dig_command(ctx: click.Context, args: tuple[str, ...]) -> None:
         command = ('resolvectl', 'query', *query.options, name)
         click.echo(
             f"dig: This is a stand-in, not BIND's dig. Next time, run `{shlex.join(command)}`.",
-            err=True,
-        )
+            err=True)
         if os.environ.get('DIG_STANDIN_DRYRUN'):
             click.echo(shlex.join(command))
             continue

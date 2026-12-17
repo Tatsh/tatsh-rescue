@@ -25,9 +25,8 @@ def test_defaults_without_file() -> None:
 
 
 def test_default_file_and_overrides(isolated_config: Path) -> None:
-    isolated_config.write_text(
-        '[drives]\nserial = "A"\n[vm]\ncpus = 4\nmemory = 2048\n', encoding='utf-8'
-    )
+    isolated_config.write_text('[drives]\nserial = "A"\n[vm]\ncpus = 4\nmemory = 2048\n',
+                               encoding='utf-8')
     settings = load_settings(overrides={'vm': {'memory': 1024}})
     assert settings.drives.serial == 'A'
     assert settings.vm.memory == 1024
@@ -51,9 +50,8 @@ def test_invalid_toml(isolated_config: Path) -> None:
         load_settings()
 
 
-@pytest.mark.parametrize(
-    'text', ['unknown_key = 1\n', '[vm]\ncpus = 0\n', '[image]\nunknown = 1\n']
-)
+@pytest.mark.parametrize('text',
+                         ['unknown_key = 1\n', '[vm]\ncpus = 0\n', '[image]\nunknown = 1\n'])
 def test_invalid_values(isolated_config: Path, text: str) -> None:
     isolated_config.write_text(text, encoding='utf-8')
     with pytest.raises(ConfigError, match='Invalid settings'):

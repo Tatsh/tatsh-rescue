@@ -31,28 +31,10 @@ if TYPE_CHECKING:
 
     from .config import Settings
 
-__all__ = (
-    'CHROOT_OUT',
-    'IMAGE_SETTINGS',
-    'REQUIRED_TOOLS',
-    'TOOL_PREFIX',
-    'BuildError',
-    'Manifest',
-    'build',
-    'check_mei_archives',
-    'check_tools',
-    'chroot_mounts',
-    'download',
-    'in_chroot',
-    'latest_stage3',
-    'read_bash_scripts',
-    'read_manifest',
-    'rehearse_build',
-    'runtime_requirements',
-    'sha256',
-    'signer_subject',
-    'verify_release_signature',
-)
+__all__ = ('CHROOT_OUT', 'IMAGE_SETTINGS', 'REQUIRED_TOOLS', 'TOOL_PREFIX', 'BuildError',
+           'Manifest', 'build', 'check_mei_archives', 'check_tools', 'chroot_mounts', 'download',
+           'in_chroot', 'latest_stage3', 'read_bash_scripts', 'read_manifest', 'rehearse_build',
+           'runtime_requirements', 'sha256', 'signer_subject', 'verify_release_signature')
 
 log = logging.getLogger(__name__)
 
@@ -66,18 +48,8 @@ IMAGE_SETTINGS = 'etc/tatsh-rescue/settings.json'
 
 :meta hide-value:
 """
-REQUIRED_TOOLS = (
-    'chroot',
-    'gpg',
-    'mount',
-    'openssl',
-    'sbsign',
-    'sbverify',
-    'tar',
-    'ukify',
-    'umount',
-    'veritysetup',
-)
+REQUIRED_TOOLS = ('chroot', 'gpg', 'mount', 'openssl', 'sbsign', 'sbverify', 'tar', 'ukify',
+                  'umount', 'veritysetup')
 """Host programs the build needs.
 
 :meta hide-value:
@@ -90,15 +62,13 @@ TOOL_PREFIX = '/opt/tatsh-rescue'
 _DIGIT_RUNS = re.compile(r'(\d+)')
 _STAGE3_MARKER = '.rescue-stage3'
 _VALIDSIG = re.compile(r'^\[GNUPG:\] VALIDSIG .* (?P<fpr>[0-9A-F]{40})$', re.MULTILINE)
-_MIB = 1024**2
-_INITRD_REQUIRED = (
-    'usr/lib/systemd/systemd-veritysetup',
-    'usr/lib/systemd/system-generators/systemd-veritysetup-generator',
-)
+_MIB = 1024 ** 2
+_INITRD_REQUIRED = ('usr/lib/systemd/systemd-veritysetup',
+                    'usr/lib/systemd/system-generators/systemd-veritysetup-generator')
 _INITRD_FORBIDDEN = {
     'usr/bin/NetworkManager': 'NetworkManager',
     'usr/lib/systemd/system-generators/dracut-zfs-generator': 'the zfs dracut module',
-    'usr/sbin/NetworkManager': 'NetworkManager',
+    'usr/sbin/NetworkManager': 'NetworkManager'
 }
 
 
@@ -203,7 +173,6 @@ async def sha256(path: Path) -> str:
     str
         SHA-256 as hexadecimal digits.
     """
-
     def _digest() -> str:
         with path.open('rb') as f:
             return hashlib.file_digest(f, 'sha256').hexdigest()
@@ -238,8 +207,7 @@ async def signer_subject(settings: Settings) -> str:
             msg = f'Missing `{path}` (create the recovery key with `tatsh-rescue secureboot keys`).'
             raise BuildError(msg)
     if await output('openssl', 'x509', '-in', str(crt), '-noout', '-pubkey') != await output(
-        'openssl', 'pkey', '-in', str(key), '-pubout'
-    ):
+            'openssl', 'pkey', '-in', str(key), '-pubout'):
         msg = f'`{key}` does not match `{crt}`.'
         raise BuildError(msg)
     subject = (await output('openssl', 'x509', '-in', str(crt), '-noout', '-subject')).strip()
@@ -249,9 +217,10 @@ async def signer_subject(settings: Settings) -> str:
     return subject
 
 
-async def verify_release_signature(
-    settings: Settings, gnupg_home: Path, signed: Path, data: Path | None = None
-) -> None:
+async def verify_release_signature(settings: Settings,
+                                   gnupg_home: Path,
+                                   signed: Path,
+                                   data: Path | None = None) -> None:
     """
     Verify a clear-signed file, or a detached signature, made with the Gentoo release key.
 
@@ -272,17 +241,15 @@ async def verify_release_signature(
         If the signature is bad, missing, or made with another key.
     """
     try:
-        status = await output(
-            'gpg',
-            '--batch',
-            '--status-fd',
-            '1',
-            '--verify',
-            str(signed),
-            *(() if data is None else (str(data),)),
-            env={'GNUPGHOME': str(gnupg_home)},
-            quiet=True,
-        )
+        status = await output('gpg',
+                              '--batch',
+                              '--status-fd',
+                              '1',
+                              '--verify',
+                              str(signed),
+                              *(() if data is None else (str(data),)),
+                              env={'GNUPGHOME': str(gnupg_home)},
+                              quiet=True)
     except CommandFailed as e:
         msg = f'Bad or missing Gentoo release signature on `{signed}`.'
         raise BuildError(msg) from e
@@ -292,9 +259,8 @@ async def verify_release_signature(
         raise BuildError(msg)
 
 
-async def latest_stage3(
-    settings: Settings, session: niquests.AsyncSession, gnupg_home: Path, tmp: Path
-) -> str:
+async def latest_stage3(settings: Settings, session: niquests.AsyncSession, gnupg_home: Path,
+                        tmp: Path) -> str:
     """
     Find the newest stage3 of the configured flavour (signature verified).
 
@@ -321,9 +287,8 @@ async def latest_stage3(
     """
     flavour = settings.build.stage3_flavour
     name = f'latest-stage3-{flavour}.txt'
-    response = await session.get(
-        f'{settings.build.mirror}/{name}', timeout=settings.build.http_timeout
-    )
+    response = await session.get(f'{settings.build.mirror}/{name}',
+                                 timeout=settings.build.http_timeout)
     response.raise_for_status()
     listing = tmp / name
     await anyio.Path(listing).write_bytes(response.content or b'')
@@ -361,11 +326,8 @@ async def download(url: str, dest: Path, *, idle_seconds: float = 60) -> None:
             async for chunk in await response.iter_content(_MIB):
                 await f.write(chunk)
                 received += len(chunk)
-                status(
-                    f'{dest.name}: {received // _MIB} of {total // _MIB} MiB'
-                    if total
-                    else f'{dest.name}: {received // _MIB} MiB'
-                )
+                status(f'{dest.name}: {received // _MIB} of {total // _MIB} MiB'
+                       if total else f'{dest.name}: {received // _MIB} MiB')
 
 
 async def check_mei_archives(settings: Settings) -> None:
@@ -442,18 +404,9 @@ async def in_chroot(settings: Settings, script: str, *, capture: bool = False) -
     str
         Standard output when ``capture`` is set, otherwise an empty string.
     """
-    args = (
-        'chroot',
-        str(settings.build.chroot),
-        '/usr/bin/env',
-        '-i',
-        'HOME=/root',
-        f'TERM={os.environ.get("TERM", "linux")}',
-        'PATH=/usr/sbin:/usr/bin:/sbin:/bin',
-        '/bin/sh',
-        '-c',
-        script,
-    )
+    args = ('chroot', str(settings.build.chroot), '/usr/bin/env', '-i', 'HOME=/root',
+            f'TERM={os.environ.get("TERM", "linux")}', 'PATH=/usr/sbin:/usr/bin:/sbin:/bin',
+            '/bin/sh', '-c', script)
     if capture:
         return await output(*args)
     await run(*args)
@@ -516,12 +469,10 @@ async def _stage3(settings: Settings, stage3: str, gnupg_home: Path, *, fresh: b
     if fresh:
         mounts = await output('findmnt', '--raw', '--noheadings', '--output', 'TARGET')
         if under := [
-            m for m in mounts.splitlines() if Path(m).is_relative_to(build_settings.chroot)
+                m for m in mounts.splitlines() if Path(m).is_relative_to(build_settings.chroot)
         ]:
-            msg = (
-                f'Mounted under `{build_settings.chroot}`: {", ".join(under)}. '
-                'The chroot was not deleted.'
-            )
+            msg = (f'Mounted under `{build_settings.chroot}`: {", ".join(under)}. '
+                   'The chroot was not deleted.')
             raise BuildError(msg)
         log.info('Removing `%s` and `%s`.', build_settings.chroot, build_settings.out_dir)
         for path in (build_settings.chroot, build_settings.out_dir):
@@ -532,10 +483,8 @@ async def _stage3(settings: Settings, stage3: str, gnupg_home: Path, *, fresh: b
     if await marker.is_file():
         have = (await marker.read_text(encoding='utf-8')).strip()
         if not have.startswith(f'stage3-{build_settings.stage3_flavour}-'):
-            msg = (
-                f'The chroot is from {have}, not {build_settings.stage3_flavour}. '
-                'Rebuild with --fresh.'
-            )
+            msg = (f'The chroot is from {have}, not {build_settings.stage3_flavour}. '
+                   'Rebuild with --fresh.')
             raise BuildError(msg)
         log.info('Updating the existing chroot (%s).', have)
     else:
@@ -543,22 +492,15 @@ async def _stage3(settings: Settings, stage3: str, gnupg_home: Path, *, fresh: b
         archive = build_settings.work_dir / name
         signature = build_settings.work_dir / f'{name}.asc'
         for url, dest in ((stage3, archive), (f'{stage3}.asc', signature)):
-            await download(
-                f'{build_settings.mirror}/{url}', dest, idle_seconds=build_settings.http_timeout
-            )
+            await download(f'{build_settings.mirror}/{url}',
+                           dest,
+                           idle_seconds=build_settings.http_timeout)
         await verify_release_signature(settings, gnupg_home, signature, archive)
         log.info('Extracting `%s`.', name)
         await run('rm', '-rf', str(build_settings.chroot))
         await root.mkdir(mode=0o755, parents=True)
-        await run(
-            'tar',
-            '-C',
-            str(build_settings.chroot),
-            '-xpf',
-            str(archive),
-            '--xattrs-include=*.*',
-            '--numeric-owner',
-        )
+        await run('tar', '-C', str(build_settings.chroot), '-xpf', str(archive),
+                  '--xattrs-include=*.*', '--numeric-owner')
         await marker.write_text(f'{name}\n', encoding='utf-8')
         for path in (archive, signature):
             await anyio.Path(path).unlink()
@@ -574,15 +516,12 @@ async def _configure_portage(settings: Settings) -> None:
     root = settings.build.chroot
     portage = settings.portage
     await _install(root / 'etc/portage/make.conf', render.make_conf(portage, os.cpu_count() or 1))
-    for name, entries in (
-        ('package.accept_keywords', portage.package_accept_keywords),
-        ('package.license', portage.package_license),
-        ('package.use', portage.package_use),
-    ):
+    for name, entries in (('package.accept_keywords', portage.package_accept_keywords),
+                          ('package.license', portage.package_license), ('package.use',
+                                                                         portage.package_use)):
         await _install(root / 'etc/portage' / name / 'tatsh-rescue', render.package_file(entries))
-    await _install(
-        root / 'etc/dracut.conf.d/tatsh-rescue.conf', render.dracut_conf(settings.dracut)
-    )
+    await _install(root / 'etc/dracut.conf.d/tatsh-rescue.conf',
+                   render.dracut_conf(settings.dracut))
     resolv = anyio.Path(root / 'etc/resolv.conf')
     if await resolv.is_symlink() or await resolv.exists():
         await resolv.unlink()
@@ -592,36 +531,30 @@ async def _configure_portage(settings: Settings) -> None:
 
 async def _emerge(settings: Settings) -> None:
     portage = settings.portage
-    await in_chroot(
-        settings, 'emerge-webrsync --quiet && { ! command -v getuto >/dev/null || getuto; }'
-    )
+    await in_chroot(settings,
+                    'emerge-webrsync --quiet && { ! command -v getuto >/dev/null || getuto; }')
     if portage.repositories:
         await in_chroot(settings, 'emerge --getbinpkg --noreplace --quiet-build=y dev-vcs/git')
-        await _install(
-            settings.build.chroot / 'etc/portage/repos.conf/tatsh-rescue.conf',
-            render.repos_conf(portage.repositories),
-        )
+        await _install(settings.build.chroot / 'etc/portage/repos.conf/tatsh-rescue.conf',
+                       render.repos_conf(portage.repositories))
         names = ' '.join(shlex.quote(r.name) for r in portage.repositories)
         await in_chroot(settings, f'for r in {names}; do emaint sync --repo "$r" || exit 1; done')
     # Only the contents change. Portage expects root:portage ownership on this file.
-    await anyio.Path(settings.build.chroot / 'var/lib/portage/world').write_text(
-        ''.join(f'{p}\n' for p in sorted(set(portage.packages))), encoding='utf-8'
-    )
+    await anyio.Path(settings.build.chroot / 'var/lib/portage/world').write_text(''.join(
+        f'{p}\n' for p in sorted(set(portage.packages))),
+                                                                                 encoding='utf-8')
     await in_chroot(settings, 'emerge --getbinpkg --update --deep --newuse --quiet-build=y @world')
     await in_chroot(settings, 'emerge --depclean --with-bdeps=n --quiet')
     await in_chroot(settings, 'eselect news read all >/dev/null')
-    await in_chroot(
-        settings, 'rm -rf /var/tmp/portage/* /var/cache/distfiles/* /var/cache/binpkgs/*'
-    )
+    await in_chroot(settings,
+                    'rm -rf /var/tmp/portage/* /var/cache/distfiles/* /var/cache/binpkgs/*')
 
 
 async def _install_tool(settings: Settings) -> None:
     requirements = ' '.join(shlex.quote(r) for r in runtime_requirements())
     await in_chroot(
-        settings,
-        f'python3 -m venv --clear {TOOL_PREFIX} && '
-        f'{TOOL_PREFIX}/bin/pip install --quiet --disable-pip-version-check {requirements}',
-    )
+        settings, f'python3 -m venv --clear {TOOL_PREFIX} && '
+        f'{TOOL_PREFIX}/bin/pip install --quiet --disable-pip-version-check {requirements}')
     lib = anyio.Path(settings.build.chroot / TOOL_PREFIX[1:] / 'lib')
     sites = sorted([Path(p) async for p in lib.glob('python3*/site-packages')])
     if not sites:
@@ -630,18 +563,12 @@ async def _install_tool(settings: Settings) -> None:
     site = sites[-1]
     source = Path(__file__).parent
     await anyio.to_thread.run_sync(
-        lambda: shutil.copytree(
-            source,
-            site / source.name,
-            dirs_exist_ok=True,
-            ignore=shutil.ignore_patterns('__pycache__'),
-        )
-    )
-    await _install(
-        settings.build.chroot / 'usr/local/bin/tatsh-rescue',
-        f'#!/bin/sh\nexec {TOOL_PREFIX}/bin/python -m tatsh_rescue "$@"\n',
-        0o755,
-    )
+        lambda: shutil.copytree(source,
+                                site / source.name,
+                                dirs_exist_ok=True,
+                                ignore=shutil.ignore_patterns('__pycache__')))
+    await _install(settings.build.chroot / 'usr/local/bin/tatsh-rescue',
+                   f'#!/bin/sh\nexec {TOOL_PREFIX}/bin/python -m tatsh_rescue "$@"\n', 0o755)
     await _install(settings.build.chroot / IMAGE_SETTINGS, settings.model_dump_json(indent=2))
 
 
@@ -652,46 +579,33 @@ async def _configure_rootfs(settings: Settings, bash_scripts: Iterable[str]) -> 
     await _install(root / 'etc/machine-id', b'', 0o444)
     await _install_optional(
         root / f'etc/systemd/system/getty@{image.autologin_tty}.service.d/autologin.conf',
-        render.autologin_dropin(image),
-    )
-    await _install_optional(
-        root / 'etc/systemd/system/boot.mount.d/read-only.conf', render.esp_read_only_dropin(image)
-    )
-    await _install_optional(
-        root / 'etc/systemd/system/rescue-ssh-keygen.service',
-        render.ssh_keygen_unit(image),
-    )
-    await _install_optional(
-        root / 'etc/ssh/ssh_config.d/50-tatsh-rescue.conf', render.ssh_config(image.ssh_hosts)
-    )
+        render.autologin_dropin(image))
+    await _install_optional(root / 'etc/systemd/system/boot.mount.d/read-only.conf',
+                            render.esp_read_only_dropin(image))
+    await _install_optional(root / 'etc/systemd/system/rescue-ssh-keygen.service',
+                            render.ssh_keygen_unit(image))
+    await _install_optional(root / 'etc/ssh/ssh_config.d/50-tatsh-rescue.conf',
+                            render.ssh_config(image.ssh_hosts))
     await _install_optional(root / 'etc/sysctl.d/50-tatsh-rescue.conf', render.sysctl_conf(image))
-    await _install_optional(
-        root / 'usr/local/bin/dig', render.dig_wrapper() if image.dig_fallback else None, 0o755
-    )
-    await _install(
-        root / 'etc/bash/bashrc.d/50-tatsh-rescue.bash', render.bashrc(image.bash, bash_scripts)
-    )
+    await _install_optional(root / 'usr/local/bin/dig',
+                            render.dig_wrapper() if image.dig_fallback else None, 0o755)
+    await _install(root / 'etc/bash/bashrc.d/50-tatsh-rescue.bash',
+                   render.bashrc(image.bash, bash_scripts))
     await _install(root / 'etc/profile.d/zz-tatsh-rescue.sh', render.LOGIN_HOOK)
     if await anyio.Path(settings.known_hosts.path).is_file():
-        await _install(
-            root / 'etc/ssh/ssh_known_hosts',
-            await anyio.Path(settings.known_hosts.path).read_bytes(),
-        )
+        await _install(root / 'etc/ssh/ssh_known_hosts', await
+                       anyio.Path(settings.known_hosts.path).read_bytes())
     else:
         log.warning(
             'No `%s`. The rescue system does not have preset SSH host keys (run tatsh-rescue '
-            'known-hosts).',
-            settings.known_hosts.path,
-        )
+            'known-hosts).', settings.known_hosts.path)
     enable = [*image.enable_services]
     if image.generate_ssh_host_keys:
         enable.append('rescue-ssh-keygen.service')
     await in_chroot(
-        settings,
-        f'systemctl enable {" ".join(map(shlex.quote, enable))} >/dev/null 2>&1; '
+        settings, f'systemctl enable {" ".join(map(shlex.quote, enable))} >/dev/null 2>&1; '
         f'systemctl disable {" ".join(map(shlex.quote, image.disable_services))} '
-        '>/dev/null 2>&1 || :',
-    )
+        '>/dev/null 2>&1 || :')
     resolv = anyio.Path(root / 'etc/resolv.conf')
     await resolv.unlink()
     await resolv.symlink_to('../run/systemd/resolve/stub-resolv.conf')
@@ -706,43 +620,33 @@ async def _install_mei(settings: Settings, tmp: Path) -> tuple[str, ...]:
     await run('rm', '-rf', str(target))
     extracted = tmp / 'mei'
     for archive in mei.archives:
-        await run(
-            '7z', 'x', '-y', '-bso0', '-bsp0', f'-o{extracted}', str(mei.directory / archive.name)
-        )
+        await run('7z', 'x', '-y', '-bso0', '-bsp0', f'-o{extracted}',
+                  str(mei.directory / archive.name))
         for item in archive.files:
-            await _install(
-                target / archive.target / item.target,
-                await anyio.Path(extracted / item.source).read_bytes(),
-                0o755 if item.executable else 0o644,
-            )
+            await _install(target / archive.target / item.target, await anyio.Path(
+                extracted / item.source).read_bytes(), 0o755 if item.executable else 0o644)
     await _install(target / 'README', mei.readme)
     lines = [
         f'{await sha256(Path(path))}  ./{Path(path).relative_to(target)}\n'
-        async for path in anyio.Path(target).rglob('*')
-        if await path.is_file()
+        async for path in anyio.Path(target).rglob('*') if await path.is_file()
     ]
-    await _install(
-        target / 'SHA256SUMS', ''.join(sorted(lines, key=operator.itemgetter(slice(66, None))))
-    )
+    await _install(target / 'SHA256SUMS', ''.join(
+        sorted(lines, key=operator.itemgetter(slice(66, None)))))
     return tuple(a.description for a in mei.archives)
 
 
 async def _kernel(settings: Settings) -> tuple[str, Path]:
     chroot = settings.build.chroot
     modules = anyio.Path(chroot / 'lib/modules')
-    versions = sorted(
-        [p.name async for p in modules.iterdir() if await p.is_dir()],
-        key=lambda v: [int(x) if x.isdigit() else x for x in _DIGIT_RUNS.split(v)],
-    )
+    versions = sorted([p.name async for p in modules.iterdir() if await p.is_dir()],
+                      key=lambda v: [int(x) if x.isdigit() else x for x in _DIGIT_RUNS.split(v)])
     if not versions:
         msg = 'No kernel modules in the chroot.'
         raise BuildError(msg)
     version = versions[-1]
-    for candidate in (
-        chroot / 'lib/modules' / version / 'vmlinuz',
-        chroot / 'boot' / f'vmlinuz-{version}',
-        chroot / 'usr/src' / f'linux-{version}' / 'arch/x86/boot/bzImage',
-    ):
+    for candidate in (chroot / 'lib/modules' / version / 'vmlinuz',
+                      chroot / 'boot' / f'vmlinuz-{version}',
+                      chroot / 'usr/src' / f'linux-{version}' / 'arch/x86/boot/bzImage'):
         if await anyio.Path(candidate).is_file():
             return version, candidate
     msg = f'No kernel image for {version}.'
@@ -750,9 +654,8 @@ async def _kernel(settings: Settings) -> tuple[str, Path]:
 
 
 async def _initrd(settings: Settings, version: str) -> None:
-    await in_chroot(
-        settings, f"dracut --force --quiet --kver '{version}' '{CHROOT_OUT}/initrd.img'"
-    )
+    await in_chroot(settings,
+                    f"dracut --force --quiet --kver '{version}' '{CHROOT_OUT}/initrd.img'")
     listing = await in_chroot(settings, f"lsinitrd '{CHROOT_OUT}/initrd.img'", capture=True)
     paths = {line.rsplit(' ', 1)[-1] for line in listing.splitlines()}
     if missing := [p for p in _INITRD_REQUIRED if p not in paths]:
@@ -773,17 +676,12 @@ async def _root_image(settings: Settings, tmp: Path) -> tuple[str, int]:
         await in_chroot(
             settings,
             f"mksquashfs / '{CHROOT_OUT}/root.squashfs' -noappend -comp zstd -quiet -wildcards "
-            f"-ef '{CHROOT_OUT}/squashfs-exclude'",
-        )
+            f"-ef '{CHROOT_OUT}/squashfs-exclude'")
     finally:
         await anyio.Path(out / 'squashfs-exclude').unlink(missing_ok=True)
-    entries = parse_listing(
-        (
-            await in_chroot(
-                settings, f"unsquashfs -lln -d / '{CHROOT_OUT}/root.squashfs'", capture=True
-            )
-        ).splitlines()
-    )
+    entries = parse_listing((await in_chroot(settings,
+                                             f"unsquashfs -lln -d / '{CHROOT_OUT}/root.squashfs'",
+                                             capture=True)).splitlines())
     if bad := list(forbidden_paths(entries, image.root_forbidden)):
         msg = f'root.squashfs has forbidden paths: {", ".join(bad[:20])}.'
         raise BuildError(msg)
@@ -799,13 +697,8 @@ async def _root_image(settings: Settings, tmp: Path) -> tuple[str, int]:
         msg = f'root.squashfs is {size} bytes; the root partition has {limit} MiB.'
         raise BuildError(msg)
     hash_file = tmp / 'roothash'
-    await output(
-        'veritysetup',
-        'format',
-        str(out / 'root.squashfs'),
-        str(out / 'verity.img'),
-        f'--root-hash-file={hash_file}',
-    )
+    await output('veritysetup', 'format', str(out / 'root.squashfs'), str(out / 'verity.img'),
+                 f'--root-hash-file={hash_file}')
     return (await anyio.Path(hash_file).read_text(encoding='utf-8')).strip(), size
 
 
@@ -818,51 +711,31 @@ async def _esp(settings: Settings, version: str, kernel: Path, root_hash: str) -
     crt = str(settings.secure_boot.signing_certificate)
     for directory in ('EFI/BOOT', 'EFI/systemd', 'EFI/Linux', 'loader/entries'):
         await anyio.Path(esp / directory).mkdir(mode=0o755, parents=True)
-    await run(
-        'ukify',
-        'build',
-        '--config=/dev/null',
-        f'--linux={kernel}',
-        f'--initrd={out / "initrd.img"}',
-        f'--uname={version}',
-        f'--os-release=@{settings.build.chroot / "etc/os-release"}',
-        f'--cmdline=roothash={root_hash} {image.kernel_cmdline}',
-        '--signtool=sbsign',
-        f'--secureboot-private-key={key}',
-        f'--secureboot-certificate={crt}',
-        f'--output={esp / "EFI/Linux" / image.uki_name}',
-    )
+    await run('ukify', 'build', '--config=/dev/null', f'--linux={kernel}',
+              f'--initrd={out / "initrd.img"}', f'--uname={version}',
+              f'--os-release=@{settings.build.chroot / "etc/os-release"}',
+              f'--cmdline=roothash={root_hash} {image.kernel_cmdline}', '--signtool=sbsign',
+              f'--secureboot-private-key={key}', f'--secureboot-certificate={crt}',
+              f'--output={esp / "EFI/Linux" / image.uki_name}')
     boot = esp / 'EFI/BOOT/BOOTX64.EFI'
-    await run(
-        'sbsign',
-        '--key',
-        key,
-        '--cert',
-        crt,
-        '--output',
-        str(boot),
-        str(settings.secure_boot.systemd_boot),
-    )
+    await run('sbsign', '--key', key, '--cert', crt, '--output', str(boot),
+              str(settings.secure_boot.systemd_boot))
     await _install(esp / 'EFI/systemd/systemd-bootx64.efi', await anyio.Path(boot).read_bytes())
     await _install(esp / 'loader/loader.conf', render.loader_conf(image))
     memtests = sorted([
-        Path(p)
-        async for p in anyio.Path(settings.build.chroot / 'boot').rglob('memtest*.efi*')
+        Path(p) async for p in anyio.Path(settings.build.chroot / 'boot').rglob('memtest*.efi*')
         if await p.is_file()
     ])
     if image.memtest:
         if memtests:
             memtest = esp / 'EFI/memtest86+/memtest.efi'
             await anyio.Path(memtest.parent).mkdir(mode=0o755)
-            await run(
-                'sbsign', '--key', key, '--cert', crt, '--output', str(memtest), str(memtests[0])
-            )
+            await run('sbsign', '--key', key, '--cert', crt, '--output', str(memtest),
+                      str(memtests[0]))
             await _install(esp / 'loader/entries/memtest.conf', render.memtest_entry())
         else:
-            log.warning(
-                'The chroot does not have a memtest86+ EFI image. '
-                'The drive does not get a memtest entry.'
-            )
+            log.warning('The chroot does not have a memtest86+ EFI image. '
+                        'The drive does not get a memtest entry.')
     async for efi in anyio.Path(esp).rglob('*'):
         if efi.suffix.lower() == '.efi' and await efi.is_file():
             try:
@@ -879,17 +752,15 @@ async def _sums(settings: Settings) -> None:
     ]
     lines.extend([
         f'{await sha256(Path(path))}  {path.relative_to(out)}\n'
-        async for path in (out / 'esp').rglob('*')
-        if await path.is_file()
+        async for path in (out / 'esp').rglob('*') if await path.is_file()
     ])
-    await (out / 'SHA256SUMS').write_text(
-        ''.join(sorted(lines, key=operator.itemgetter(slice(66, None)))), encoding='utf-8'
-    )
+    await (out / 'SHA256SUMS').write_text(''.join(
+        sorted(lines, key=operator.itemgetter(slice(66, None)))),
+                                          encoding='utf-8')
 
 
-async def _check_and_find_stage3(
-    settings: Settings, session: niquests.AsyncSession, tmp: Path, gnupg_home: Path
-) -> tuple[str, list[str], str]:
+async def _check_and_find_stage3(settings: Settings, session: niquests.AsyncSession, tmp: Path,
+                                 gnupg_home: Path) -> tuple[str, list[str], str]:
     with step('Check the tools, the signing key, the bash scripts, and the Intel ME archives'):
         check_tools(REQUIRED_TOOLS)
         subject = await signer_subject(settings)
@@ -898,23 +769,22 @@ async def _check_and_find_stage3(
         await check_mei_archives(settings)
     await anyio.Path(gnupg_home).mkdir(mode=0o700)
     with step('Find the latest stage3'):
-        await output(
-            'gpg',
-            '--batch',
-            '--quiet',
-            '--import',
-            str(settings.build.release_keyring),
-            env={'GNUPGHOME': str(gnupg_home)},
-            quiet=True,
-        )
+        await output('gpg',
+                     '--batch',
+                     '--quiet',
+                     '--import',
+                     str(settings.build.release_keyring),
+                     env={'GNUPGHOME': str(gnupg_home)},
+                     quiet=True)
         stage3 = await latest_stage3(settings, session, gnupg_home, tmp)
         log.info('The latest stage3 is %s.', stage3)
     return subject, bash_scripts, stage3
 
 
-async def rehearse_build(
-    settings: Settings, session: niquests.AsyncSession, *, fresh: bool = False
-) -> list[str]:
+async def rehearse_build(settings: Settings,
+                         session: niquests.AsyncSession,
+                         *,
+                         fresh: bool = False) -> list[str]:
     """
     Run the checks of a build and describe its steps without changing anything.
 
@@ -946,56 +816,38 @@ async def rehearse_build(
         tmp = Path(tmp_name)
         subject, _, stage3 = await _check_and_find_stage3(settings, session, tmp, tmp / 'gnupg')
     marker = anyio.Path(build_settings.chroot) / _STAGE3_MARKER
-    have = (
-        None
-        if fresh or not await marker.is_file()
-        else (await marker.read_text(encoding='utf-8')).strip()
-    )
+    have = (None if fresh or not await marker.is_file() else
+            (await marker.read_text(encoding='utf-8')).strip())
     if have is not None and not have.startswith(f'stage3-{build_settings.stage3_flavour}-'):
-        log.warning(
-            'The chroot is from %s, not %s. Applying needs --fresh.',
-            have,
-            build_settings.stage3_flavour,
-        )
+        log.warning('The chroot is from %s, not %s. Applying needs --fresh.', have,
+                    build_settings.stage3_flavour)
     portage = settings.portage
     repositories = ', '.join(r.name for r in portage.repositories)
     synced = f', then sync {repositories}' if repositories else ''
     mei = f', with the Intel ME tools from {d}' if (d := settings.mei.directory) else ''
     delete = (
         f'Delete {build_settings.chroot} and {build_settings.out_dir} (refused while anything is '
-        'mounted under the chroot).'
-    )
-    chroot = (
-        f'Update the existing chroot ({have}).'
-        if have is not None
-        else f'Download and verify {stage3}, then extract it to {build_settings.chroot}.'
-    )
+        'mounted under the chroot).')
+    chroot = (f'Update the existing chroot ({have}).' if have is not None else
+              f'Download and verify {stage3}, then extract it to {build_settings.chroot}.')
     return [
-        *((delete,) if fresh else ()),
-        chroot,
+        *((delete,) if fresh else ()), chroot,
         f'Configure Portage and dracut in the chroot, and run emerge-webrsync and getuto{synced}.',
-        (
-            'Emerge @world with --getbinpkg --update --deep --newuse: '
-            f'{" ".join(sorted(set(portage.packages)))}.'
-        ),
-        (
-            f'Configure the rescue system (hostname {settings.image.hostname}, systemd services, '
-            f'bash settings and scripts, SSH settings and known hosts, and this program){mei}.'
-        ),
-        (
-            'Build the initrd with dracut, the root image with mksquashfs and veritysetup, and '
-            f'the unified kernel image with ukify, signed with {subject}.'
-        ),
-        (
-            'Write root.squashfs, verity.img, esp/, manifest.json, and SHA256SUMS to '
-            f'{build_settings.out_dir}.'
-        ),
+        ('Emerge @world with --getbinpkg --update --deep --newuse: '
+         f'{" ".join(sorted(set(portage.packages)))}.'),
+        (f'Configure the rescue system (hostname {settings.image.hostname}, systemd services, '
+         f'bash settings and scripts, SSH settings and known hosts, and this program){mei}.'),
+        ('Build the initrd with dracut, the root image with mksquashfs and veritysetup, and '
+         f'the unified kernel image with ukify, signed with {subject}.'),
+        ('Write root.squashfs, verity.img, esp/, manifest.json, and SHA256SUMS to '
+         f'{build_settings.out_dir}.')
     ]
 
 
-async def build(
-    settings: Settings, session: niquests.AsyncSession, *, fresh: bool = False
-) -> Manifest:
+async def build(settings: Settings,
+                session: niquests.AsyncSession,
+                *,
+                fresh: bool = False) -> Manifest:
     """
     Build the rescue system into the output directory of the build settings.
 
@@ -1024,9 +876,8 @@ async def build(
     async with anyio.TemporaryDirectory() as tmp_name:
         tmp = Path(tmp_name)
         gnupg_home = tmp / 'gnupg'
-        subject, bash_scripts, stage3 = await _check_and_find_stage3(
-            settings, session, tmp, gnupg_home
-        )
+        subject, bash_scripts, stage3 = await _check_and_find_stage3(settings, session, tmp,
+                                                                     gnupg_home)
         with step('Prepare the chroot'):
             have = await _stage3(settings, stage3, gnupg_home, fresh=fresh)
             await _configure_portage(settings)
@@ -1046,19 +897,16 @@ async def build(
         uuids = partition_uuids(root_hash)
         with step('Sign the boot files'):
             await _esp(settings, version, kernel, root_hash)
-    manifest = Manifest(
-        built=datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ'),
-        intel_me=intel_me,
-        kernel=version,
-        root_hash=root_hash,
-        root_size=size,
-        root_uuid=uuids.root,
-        signer=subject,
-        stage3=have,
-        verity_uuid=uuids.verity,
-    )
+    manifest = Manifest(built=datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ'),
+                        intel_me=intel_me,
+                        kernel=version,
+                        root_hash=root_hash,
+                        root_size=size,
+                        root_uuid=uuids.root,
+                        signer=subject,
+                        stage3=have,
+                        verity_uuid=uuids.verity)
     await (anyio.Path(settings.build.out_dir) / 'manifest.json').write_text(
-        manifest.model_dump_json(indent=2) + '\n', encoding='utf-8'
-    )
+        manifest.model_dump_json(indent=2) + '\n', encoding='utf-8')
     await _sums(settings)
     return manifest

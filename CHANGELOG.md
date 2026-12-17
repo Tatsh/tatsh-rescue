@@ -38,6 +38,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Step checklist with a spinner on a terminal, and time limits for commands that can stop
   responding.
 - Settings from defaults, `config.toml`, and command line options.
+- Python 3.11 to 3.14.
 
 ## [0.0.1] - 2026-00-00
 

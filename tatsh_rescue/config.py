@@ -17,34 +17,11 @@ if TYPE_CHECKING:
 
     from .typing import SettingsSection
 
-__all__ = (
-    'APP_NAME',
-    'CONFIG_DIR',
-    'CONFIG_PATH',
-    'STATE_DIR',
-    'SYSTEM_STATE_DIR',
-    'BashSettings',
-    'BuildSettings',
-    'ConfigError',
-    'DracutSettings',
-    'DriveSettings',
-    'ImageSettings',
-    'KEKCertificate',
-    'KeyNames',
-    'KnownHostsSettings',
-    'MEIArchive',
-    'MEIFile',
-    'MEISettings',
-    'PortageSettings',
-    'QEMUSettings',
-    'Repository',
-    'SSHHost',
-    'SecureBootSettings',
-    'Settings',
-    'SyncSettings',
-    'VMSettings',
-    'load_settings',
-)
+__all__ = ('APP_NAME', 'CONFIG_DIR', 'CONFIG_PATH', 'STATE_DIR', 'SYSTEM_STATE_DIR', 'BashSettings',
+           'BuildSettings', 'ConfigError', 'DracutSettings', 'DriveSettings', 'ImageSettings',
+           'KEKCertificate', 'KeyNames', 'KnownHostsSettings', 'MEIArchive', 'MEIFile',
+           'MEISettings', 'PortageSettings', 'QEMUSettings', 'Repository', 'SSHHost',
+           'SecureBootSettings', 'Settings', 'SyncSettings', 'VMSettings', 'load_settings')
 
 APP_NAME = 'tatsh-rescue'
 """Application name used for directories.
@@ -116,8 +93,7 @@ class MEISettings(_Model):
     """Directory with the archives. No tools are installed when unset."""
     readme: str = (
         'Intel (CS)ME firmware tools. Each directory is named after the tools release; check\n'
-        'the firmware version against the target machine before flashing.\n'
-    )
+        'the firmware version against the target machine before flashing.\n')
     """Text of ``/opt/intel-me/README``."""
 
 
@@ -141,29 +117,18 @@ class PortageSettings(_Model):
     """``EMERGE_DEFAULT_OPTS``."""
     features: str = 'getbinpkg binpkg-request-signature'
     """``FEATURES``."""
-    install_mask: tuple[str, ...] = (
-        '/boot/amd-uc.img',
-        '/boot/intel-uc.img',
-        '/etc/conf.d',
-        '/etc/cron.daily',
-        '/etc/cron.monthly',
-        '/etc/cron.weekly',
-        '/etc/grub.d',
-        '/etc/init.d',
-        '/etc/runlevels',
-        '/etc/user/init.d',
-        '/usr/lib/rc',
-    )
+    install_mask: tuple[str, ...] = ('/boot/amd-uc.img', '/boot/intel-uc.img', '/etc/conf.d',
+                                     '/etc/cron.daily', '/etc/cron.monthly', '/etc/cron.weekly',
+                                     '/etc/grub.d', '/etc/init.d', '/etc/runlevels',
+                                     '/etc/user/init.d', '/usr/lib/rc')
     """``INSTALL_MASK`` entries."""
     make_conf: dict[str, str] = Field(default_factory=lambda: {'LC_MESSAGES': 'C.utf8'})
     """Other ``make.conf`` variables."""
     package_accept_keywords: dict[str, str] = Field(default_factory=dict)
     """Atom to keywords for ``package.accept_keywords``."""
     package_license: dict[str, str] = Field(
-        default_factory=lambda: {
-            'sys-kernel/linux-firmware': 'linux-fw-redistributable no-source-code'
-        }
-    )
+        default_factory=lambda:
+        {'sys-kernel/linux-firmware': 'linux-fw-redistributable no-source-code'})
     """Atom to licences for ``package.license``."""
     package_use: dict[str, str] = Field(
         default_factory=lambda: {
@@ -177,70 +142,32 @@ class PortageSettings(_Model):
             'sys-fs/lvm2': 'lvm',
             'sys-fs/squashfs-tools': 'zstd',
             'sys-fs/zfs': 'dist-kernel -initramfs',
-            'sys-kernel/gentoo-kernel': '-initramfs',
-        }
-    )
+            'sys-kernel/gentoo-kernel': '-initramfs'
+        })
     """Atom to USE flags for ``package.use``."""
-    packages: tuple[str, ...] = (
-        'app-admin/testdisk',
-        'app-arch/7zip',
-        'app-crypt/chntpw',
-        'app-crypt/efitools',
-        'app-crypt/sbsigntools',
-        'app-crypt/tpm2-tools',
-        'app-editors/nano',
-        'app-editors/vim',
-        'app-misc/jq',
-        'app-misc/tmux',
-        'app-shells/bash-completion',
-        'dev-debug/strace',
-        'dev-util/xxd',
-        'dev-vcs/git',
-        'net-analyzer/mtr',
-        'net-analyzer/nmap',
-        'net-analyzer/tcpdump',
-        'net-fs/cifs-utils',
-        'net-fs/sshfs',
-        'net-misc/networkmanager',
-        'net-misc/openssh',
-        'net-misc/rsync',
-        'sys-apps/arch-chroot',
-        'sys-apps/dmidecode',
-        'sys-apps/flashrom',
-        'sys-apps/gptfdisk',
-        'sys-apps/memtest86+',
-        'sys-apps/nvme-cli',
-        'sys-apps/pciutils',
-        'sys-apps/pv',
-        'sys-apps/smartmontools',
-        'sys-apps/usbutils',
-        'sys-block/parted',
-        'sys-boot/efibootmgr',
-        'sys-devel/bc',
-        'sys-fs/btrfs-progs',
-        'sys-fs/cryptsetup',
-        'sys-fs/ddrescue',
-        'sys-fs/dosfstools',
-        'sys-fs/e2fsprogs',
-        'sys-fs/exfatprogs',
-        'sys-fs/lvm2',
-        'sys-fs/mdadm',
-        'sys-fs/ntfs3g',
-        'sys-fs/squashfs-tools',
-        'sys-fs/xfsprogs',
-        'sys-fs/zfs',
-        'sys-kernel/dracut',
-        'sys-kernel/gentoo-kernel',
-        'sys-kernel/linux-firmware',
-        'sys-process/htop',
-        'sys-process/lsof',
-    )
+    packages: tuple[str,
+                    ...] = ('app-admin/testdisk', 'app-arch/7zip', 'app-crypt/chntpw',
+                            'app-crypt/efitools', 'app-crypt/sbsigntools', 'app-crypt/tpm2-tools',
+                            'app-editors/nano', 'app-editors/vim', 'app-misc/jq', 'app-misc/tmux',
+                            'app-shells/bash-completion', 'dev-debug/strace', 'dev-util/xxd',
+                            'dev-vcs/git', 'net-analyzer/mtr', 'net-analyzer/nmap',
+                            'net-analyzer/tcpdump', 'net-fs/cifs-utils', 'net-fs/sshfs',
+                            'net-misc/networkmanager', 'net-misc/openssh', 'net-misc/rsync',
+                            'sys-apps/arch-chroot', 'sys-apps/dmidecode', 'sys-apps/flashrom',
+                            'sys-apps/gptfdisk', 'sys-apps/memtest86+', 'sys-apps/nvme-cli',
+                            'sys-apps/pciutils', 'sys-apps/pv', 'sys-apps/smartmontools',
+                            'sys-apps/usbutils', 'sys-block/parted', 'sys-boot/efibootmgr',
+                            'sys-devel/bc', 'sys-fs/btrfs-progs', 'sys-fs/cryptsetup',
+                            'sys-fs/ddrescue', 'sys-fs/dosfstools', 'sys-fs/e2fsprogs',
+                            'sys-fs/exfatprogs', 'sys-fs/lvm2', 'sys-fs/mdadm', 'sys-fs/ntfs3g',
+                            'sys-fs/squashfs-tools', 'sys-fs/xfsprogs', 'sys-fs/zfs',
+                            'sys-kernel/dracut', 'sys-kernel/gentoo-kernel',
+                            'sys-kernel/linux-firmware', 'sys-process/htop', 'sys-process/lsof')
     """World set of the rescue system. A package removed here is removed from the image."""
     repositories: tuple[Repository, ...] = ()
     """Repositories added to the chroot (synced with ``emaint`` after ``git`` is installed)."""
     use: str = (
-        'bash-completion -X -bluetooth -cups -gtk -gui -pipewire -pulseaudio -qt5 -qt6 -wayland'
-    )
+        'bash-completion -X -bluetooth -cups -gtk -gui -pipewire -pulseaudio -qt5 -qt6 -wayland')
     """Global ``USE``."""
 
 
@@ -282,9 +209,8 @@ class BashSettings(_Model):
             'la': 'ls -lha',
             'll': 'ls -lh',
             'lt': 'ls -lh --sort=time',
-            'ltr': 'ls -lh --sort=time -r',
-        }
-    )
+            'ltr': 'ls -lh --sort=time -r'
+        })
     """Alias name to command."""
     bindings: tuple[str, ...] = ()
     """Arguments of ``bind`` calls, such as ``-m vi-insert '"\\e[A": history-search-backward'``."""
@@ -294,9 +220,8 @@ class BashSettings(_Model):
             'HISTCONTROL': 'ignoreboth:erasedups',
             'HISTFILESIZE': '100000',
             'HISTSIZE': '10000',
-            'HISTTIMEFORMAT': '%Y-%m-%d %H:%M:%S  ',
-        }
-    )
+            'HISTTIMEFORMAT': '%Y-%m-%d %H:%M:%S  '
+        })
     """Exported variables. Values are quoted for the shell."""
     files: tuple[ExpandedPath, ...] = ()
     """
@@ -308,9 +233,8 @@ class BashSettings(_Model):
         default_factory=lambda: {
             'completion-query-items': '200',
             'mark-symlinked-directories': 'on',
-            'show-all-if-ambiguous': 'on',
-        }
-    )
+            'show-all-if-ambiguous': 'on'
+        })
     """Readline variable to value (``bind 'set NAME VALUE'``)."""
     set_options: tuple[str, ...] = ()
     """Options for ``set -o``, such as ``vi``."""
@@ -353,76 +277,32 @@ class ImageSettings(_Model):
     memtest: bool = True
     """Add a memtest86+ boot entry when the image has one."""
     root_forbidden: tuple[str, ...] = (
-        r'^/(proc|sys|dev|run|tmp|boot|root)/.',
-        r'^/var/(tmp|cache|log)/.',
-        r'^/var/db/repos/.',
-        r'^/usr/src/.',
-        r'^/etc/portage/gnupg(/|$)',
-        r'^/etc/ssh/ssh_host_',
-        r'^/var/lib/systemd/(random-seed|credential\.secret)$',
-        r'^/var/lib/portage/home(/|$)',
+        r'^/(proc|sys|dev|run|tmp|boot|root)/.', r'^/var/(tmp|cache|log)/.', r'^/var/db/repos/.',
+        r'^/usr/src/.', r'^/etc/portage/gnupg(/|$)', r'^/etc/ssh/ssh_host_',
+        r'^/var/lib/systemd/(random-seed|credential\.secret)$', r'^/var/lib/portage/home(/|$)',
         r'^/\.rescue-stage3$',
         r'^/etc/(conf\.d|init\.d|user/init\.d|runlevels|grub\.d|cron\.(daily|weekly|monthly))(/|$)',
         r'^/usr/lib/rc(/|$)',
-        (
-            r'^/usr/lib64/lib'
-            r'(X11|xcb|wayland-(client|server)|gtk-[34]|gdk-[34]|Qt[56]|Qt6Gui|EGL|GL)\.so'
-        ),
-        r'^/usr/lib64/libpango',
-        r'^/usr/lib(64)?/go/',
-    )
+        (r'^/usr/lib64/lib'
+         r'(X11|xcb|wayland-(client|server)|gtk-[34]|gdk-[34]|Qt[56]|Qt6Gui|EGL|GL)\.so'),
+        r'^/usr/lib64/libpango', r'^/usr/lib(64)?/go/')
     """Regular expressions of paths that must not be in the root image."""
-    root_exclude: tuple[str, ...] = (
-        '.rescue-stage3',
-        'boot/*',
-        'dev/*',
-        'etc/conf.d',
-        'etc/cron.daily',
-        'etc/cron.monthly',
-        'etc/cron.weekly',
-        'etc/grub.d',
-        'etc/init.d',
-        'etc/portage/gnupg',
-        'etc/portage/make.profile',
-        'etc/runlevels',
-        'etc/ssh/ssh_host_*',
-        'etc/user/init.d',
-        'proc/*',
-        'root/*',
-        'root/.*',
-        'run/*',
-        'sys/*',
-        'tmp/*',
-        'usr/lib/modules/*/System.map',
-        'usr/lib/modules/*/build',
-        'usr/lib/modules/*/config',
-        'usr/lib/modules/*/source',
-        'usr/lib/modules/*/vmlinuz',
-        'usr/lib/rc',
-        'usr/src/*',
-        'var/cache/*',
-        'var/db/repos/*',
-        'var/lib/portage/home',
-        'var/lib/systemd/credential.secret',
-        'var/lib/systemd/random-seed',
-        'var/log/*',
-        'var/tmp/*',
-    )
+    root_exclude: tuple[str,
+                        ...] = ('.rescue-stage3', 'boot/*', 'dev/*', 'etc/conf.d', 'etc/cron.daily',
+                                'etc/cron.monthly', 'etc/cron.weekly', 'etc/grub.d', 'etc/init.d',
+                                'etc/portage/gnupg', 'etc/portage/make.profile', 'etc/runlevels',
+                                'etc/ssh/ssh_host_*', 'etc/user/init.d', 'proc/*', 'root/*',
+                                'root/.*', 'run/*', 'sys/*', 'tmp/*',
+                                'usr/lib/modules/*/System.map', 'usr/lib/modules/*/build',
+                                'usr/lib/modules/*/config', 'usr/lib/modules/*/source',
+                                'usr/lib/modules/*/vmlinuz', 'usr/lib/rc', 'usr/src/*',
+                                'var/cache/*', 'var/db/repos/*', 'var/lib/portage/home',
+                                'var/lib/systemd/credential.secret', 'var/lib/systemd/random-seed',
+                                'var/log/*', 'var/tmp/*')
     """``mksquashfs`` wildcard patterns excluded from the root image."""
-    selftest_commands: tuple[str, ...] = (
-        'arch-chroot',
-        'cryptsetup',
-        'efibootmgr',
-        'git',
-        'lvm',
-        'mdadm',
-        'nvme',
-        'rsync',
-        'sbverify',
-        'smartctl',
-        'tatsh-rescue',
-        'vim',
-    )
+    selftest_commands: tuple[str, ...] = ('arch-chroot', 'cryptsetup', 'efibootmgr', 'git', 'lvm',
+                                          'mdadm', 'nvme', 'rsync', 'sbverify', 'smartctl',
+                                          'tatsh-rescue', 'vim')
     """Commands the self-test expects in the image."""
     ssh_hosts: tuple[SSHHost, ...] = ()
     """SSH client ``Host`` blocks."""
@@ -446,9 +326,8 @@ class BuildSettings(_Model):
     """Gentoo release mirror directory with ``latest-stage3-*.txt``."""
     profile: str = 'default/linux/amd64/23.0/systemd'
     """Portage profile the stage3 must have."""
-    release_key_fingerprint: str = Field(
-        default='13EBBDBEDE7A12775DFDB1BABB572E0E2D182910', pattern=r'^[0-9A-F]{40}$'
-    )
+    release_key_fingerprint: str = Field(default='13EBBDBEDE7A12775DFDB1BABB572E0E2D182910',
+                                         pattern=r'^[0-9A-F]{40}$')
     """Primary key fingerprint of Gentoo Release Engineering."""
     release_keyring: Path = Path('/usr/share/openpgp-keys/gentoo-release.asc')
     """Keyring with the Gentoo release key."""
@@ -456,7 +335,6 @@ class BuildSettings(_Model):
     """Stage3 flavour (``latest-stage3-<flavour>.txt``)."""
     work_dir: Path = SYSTEM_STATE_DIR / 'build'
     """Build directory (``root/`` is the chroot and ``out/`` the result)."""
-
     @property
     def chroot(self) -> Path:
         """Build chroot."""
@@ -475,10 +353,8 @@ class KEKCertificate(_Model):
     """File name under ``secureboot/`` in the data directory (DER)."""
     name: str | None = None
     """Label in the enrolment file name ``firmware/KEK-N-NAME.der`` (default is the file stem)."""
-    owner: str = Field(
-        default='77fa9abd-0359-4d32-bd60-28f4e78f784b',
-        pattern=r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
-    )
+    owner: str = Field(default='77fa9abd-0359-4d32-bd60-28f4e78f784b',
+                       pattern=r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
     """Signature owner GUID (the default is Microsoft)."""
     sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
     """Pinned SHA-256 of the file."""
@@ -503,24 +379,18 @@ class SecureBootSettings(_Model):
             'KEK': 'KEK-8be4df61-93ca-11d2-aa0d-00e098032b8c',
             'PK': 'PK-8be4df61-93ca-11d2-aa0d-00e098032b8c',
             'db': 'db-d719b2cb-3d3a-4596-a3bc-dad00e67656f',
-            'dbx': 'dbx-d719b2cb-3d3a-4596-a3bc-dad00e67656f',
-        }
-    )
+            'dbx': 'dbx-d719b2cb-3d3a-4596-a3bc-dad00e67656f'
+        })
     """Variable name to ``efivarfs`` file name."""
     efivars_dir: Path = Path('/sys/firmware/efi/efivars')
     """Directory of this machine's EFI variables."""
     extra_kek: tuple[KEKCertificate, ...] = (
-        KEKCertificate(
-            file='ms-kek-ca-2011.der',
-            name='microsoft-2011',
-            sha256='a1117f516a32cefcba3f2d1ace10a87972fd6bbe8fe0d0b996e09e65d802a503',
-        ),
-        KEKCertificate(
-            file='ms-kek-2k-ca-2023.der',
-            name='microsoft-2023',
-            sha256='3cd3f0309edae228767a976dd40d9f4affc4fbd5218f2e8cc3c9dd97e8ac6f9d',
-        ),
-    )
+        KEKCertificate(file='ms-kek-ca-2011.der',
+                       name='microsoft-2011',
+                       sha256='a1117f516a32cefcba3f2d1ace10a87972fd6bbe8fe0d0b996e09e65d802a503'),
+        KEKCertificate(file='ms-kek-2k-ca-2023.der',
+                       name='microsoft-2023',
+                       sha256='3cd3f0309edae228767a976dd40d9f4affc4fbd5218f2e8cc3c9dd97e8ac6f9d'))
     """Certificates enrolled in the key exchange key before the shared certificate, in order."""
     key_bits: int = Field(default=2048, ge=2048)
     """RSA key size of new keys (2048 is the size every firmware accepts)."""
@@ -555,9 +425,9 @@ class DriveSettings(_Model):
     """Seconds to wait for the keyring (it may wait for an unlock dialogue)."""
     keyring_username: str = 'vault'
     """Keyring username under which the vault passphrase is stored."""
-    max_size: int = Field(default=256 * 1024**3, gt=0)
+    max_size: int = Field(default=256 * 1024 ** 3, gt=0)
     """Largest drive accepted, in bytes."""
-    min_size: int = Field(default=16 * 1024**3, gt=0)
+    min_size: int = Field(default=16 * 1024 ** 3, gt=0)
     """Smallest drive accepted, in bytes."""
     passphrase_from_keyring: bool = False
     """Read the vault passphrase from the keyring instead of prompting, when one is stored."""
@@ -577,7 +447,6 @@ class DriveSettings(_Model):
     """GPT partition name of the verity partition."""
     verity_size_mib: int = Field(default=512, gt=0)
     """Size of the verity partition in MiB."""
-
     @property
     def labels(self) -> tuple[str, str, str, str]:
         """Every GPT partition name of the layout, in partition order."""
@@ -599,9 +468,8 @@ class SyncSettings(_Model):
             'kernel/cmdline': 'cmdline',
             'mdadm.conf': 'mdadm.conf',
             'portage/secureboot.pem': 'portage/secureboot.pem',
-            'zfs/zpool.cache': 'zpool.cache',
-        }
-    )
+            'zfs/zpool.cache': 'zpool.cache'
+        })
     """Files under :py:attr:`etc_dir` saved when present, to their path under ``<host>/etc``."""
     host_files_dir: Path | None = None
     """Directory saved under ``<host>/<host_files_vault_dir>`` in the vault."""
@@ -668,7 +536,7 @@ class VMSettings(_Model):
     """File that receives the machine's first serial port."""
     test_image: Path = STATE_DIR / 'test-image.img'
     """Disk image used when no drive is given."""
-    test_image_size: int = Field(default=16 * 1024**3, gt=0)
+    test_image_size: int = Field(default=16 * 1024 ** 3, gt=0)
     """Size of a new test image in bytes."""
     test_timeout: int = Field(default=600, gt=0)
     """Seconds to wait for the self-test to finish."""
@@ -677,13 +545,11 @@ class VMSettings(_Model):
 class Settings(_Model):
     """Every setting, grouped by topic."""
 
-    model_config = ConfigDict(
-        extra='forbid',
-        frozen=True,
-        serialize_by_alias=True,
-        validate_by_alias=True,
-        validate_by_name=True,
-    )
+    model_config = ConfigDict(extra='forbid',
+                              frozen=True,
+                              serialize_by_alias=True,
+                              validate_by_alias=True,
+                              validate_by_name=True)
     build: BuildSettings = Field(default_factory=BuildSettings)
     """Build location and sources."""
     data_dir: Path = CONFIG_DIR / 'files'
@@ -708,7 +574,6 @@ class Settings(_Model):
     """What a vault receives from each machine (``[sync-vault]`` in the configuration file)."""
     vm: VMSettings = Field(default_factory=VMSettings)
     """Test machine."""
-
     def updated(self, section: SettingsSection = '', **values: object) -> Settings:
         """
         Return a copy with values replaced, ignoring values that are :py:data:`None`.
@@ -737,17 +602,14 @@ def _merge(base: Mapping[str, object], override: Mapping[str, object]) -> dict[s
     merged = dict(base)
     for key, value in override.items():
         current = merged.get(key)
-        merged[key] = (
-            _merge(cast('Mapping[str, object]', current), cast('Mapping[str, object]', value))
-            if isinstance(value, dict) and isinstance(current, dict)
-            else value
-        )
+        merged[key] = (_merge(cast('Mapping[str, object]', current),
+                              cast('Mapping[str, object]', value))
+                       if isinstance(value, dict) and isinstance(current, dict) else value)
     return merged
 
 
-def load_settings(
-    path: Path | None = None, overrides: Mapping[str, object] | None = None
-) -> Settings:
+def load_settings(path: Path | None = None,
+                  overrides: Mapping[str, object] | None = None) -> Settings:
     """
     Load settings from a TOML file and apply overrides.
 

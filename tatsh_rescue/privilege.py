@@ -47,20 +47,13 @@ async def run_as_root(settings: Settings, args: Sequence[str], *, debug: bool = 
         settings_file = anyio.Path(tmp) / 'settings.json'
         await settings_file.write_text(settings.model_dump_json(), encoding='utf-8')
         await settings_file.chmod(0o600)
-        command = as_root(
-            settings,
-            sys.executable,
-            '-B',
-            '-m',
-            'tatsh_rescue',
-            '--settings-json',
-            str(settings_file),
-            *(('--debug',) if debug else ()),
-            *args,
-        )
+        command = as_root(settings, sys.executable, '-B', '-m', 'tatsh_rescue', '--settings-json',
+                          str(settings_file), *(('--debug',) if debug else ()), *args)
         log.debug('Running `%s`.', shlex.join(command))
         with paused():
-            proc = await anyio.run_process(
-                command, check=False, stderr=None, stdin=None, stdout=None
-            )
+            proc = await anyio.run_process(command,
+                                           check=False,
+                                           stderr=None,
+                                           stdin=None,
+                                           stdout=None)
     return proc.returncode

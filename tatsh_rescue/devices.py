@@ -19,16 +19,8 @@ if TYPE_CHECKING:
     from .config import DriveSettings
     from .typing import LsblkDevice, LsblkOutput
 
-__all__ = (
-    'Drive',
-    'DriveNotFound',
-    'block_devices',
-    'describe',
-    'find_drive',
-    'has_rescue_layout',
-    'to_drive',
-    'usb_drives',
-)
+__all__ = ('Drive', 'DriveNotFound', 'block_devices', 'describe', 'find_drive', 'has_rescue_layout',
+           'to_drive', 'usb_drives')
 
 _LSBLK_COLUMNS = 'NAME,MOUNTPOINTS,PARTLABEL,PARTUUID,SERIAL,SIZE,TRAN,TYPE'
 _STACKED_TYPES = re.compile(r'^(crypt|lvm|raid)')
@@ -54,7 +46,6 @@ class Drive:
     """The drive and the devices on it (at any depth) that are mounted."""
     partitions: dict[str, Path] = field(default_factory=dict)
     """GPT partition name to partition device."""
-
     def partition(self, label: str) -> Path:
         """
         Get the partition with a GPT partition name.
@@ -136,14 +127,13 @@ def to_drive(dev: LsblkDevice, serial: str) -> Drive:
     """
     children = dev.get('children', [])
     stacked = list(_descendants(dev))
-    return Drive(
-        busy=tuple(Path(d['name']) for d in stacked if _STACKED_TYPES.match(d['type'])),
-        device=Path(dev['name']),
-        mounted=tuple(Path(d['name']) for d in (dev, *stacked) if any(d['mountpoints'])),
-        partitions={c['partlabel']: Path(c['name']) for c in children if c['partlabel']},
-        serial=serial,
-        size=int(dev['size']),
-    )
+    return Drive(busy=tuple(Path(d['name']) for d in stacked if _STACKED_TYPES.match(d['type'])),
+                 device=Path(dev['name']),
+                 mounted=tuple(Path(d['name']) for d in (dev, *stacked) if any(d['mountpoints'])),
+                 partitions={c['partlabel']: Path(c['name'])
+                             for c in children if c['partlabel']},
+                 serial=serial,
+                 size=int(dev['size']))
 
 
 async def describe(device: Path, serial: str) -> Drive:
@@ -232,11 +222,9 @@ async def find_drive(drives: DriveSettings, selector: str | None = None) -> Driv
         case []:
             msg = (
                 'No USB drive with the rescue layout is plugged in. Specify the serial number or '
-                'device of a new drive.'
-            )
+                'device of a new drive.')
             raise DriveNotFound(msg)
         case _:
             msg = (
-                'More than one USB drive has the rescue layout. Specify a serial number or device.'
-            )
+                'More than one USB drive has the rescue layout. Specify a serial number or device.')
             raise DriveNotFound(msg)

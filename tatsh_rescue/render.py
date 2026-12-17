@@ -17,22 +17,9 @@ if TYPE_CHECKING:
         SSHHost,
     )
 
-__all__ = (
-    'LOGIN_HOOK',
-    'autologin_dropin',
-    'bashrc',
-    'dig_wrapper',
-    'dracut_conf',
-    'esp_read_only_dropin',
-    'loader_conf',
-    'make_conf',
-    'memtest_entry',
-    'package_file',
-    'repos_conf',
-    'ssh_config',
-    'ssh_keygen_unit',
-    'sysctl_conf',
-)
+__all__ = ('LOGIN_HOOK', 'autologin_dropin', 'bashrc', 'dig_wrapper', 'dracut_conf',
+           'esp_read_only_dropin', 'loader_conf', 'make_conf', 'memtest_entry', 'package_file',
+           'repos_conf', 'ssh_config', 'ssh_keygen_unit', 'sysctl_conf')
 
 LOGIN_HOOK = """# Offer to load the vault on the first interactive root login of each boot.
 case $- in
@@ -99,7 +86,7 @@ def make_conf(portage: PortageSettings, jobs: int) -> str:
         'INSTALL_MASK': _words(portage.install_mask),
         'EMERGE_DEFAULT_OPTS': portage.emerge_default_opts,
         'MAKEOPTS': f'-j{jobs} -l{jobs}',
-        **portage.make_conf,
+        **portage.make_conf
     }
     return ''.join(f'{key}="{value}"\n' for key, value in values.items())
 
@@ -135,11 +122,8 @@ def repos_conf(repositories: Iterable[Repository]) -> str:
     str
         File contents.
     """
-    return '\n'.join(
-        f'[{r.name}]\nlocation = /var/db/repos/{r.name}\nsync-type = {r.sync_type}\n'
-        f'sync-uri = {r.sync_uri}\nauto-sync = yes\n'
-        for r in repositories
-    )
+    return '\n'.join(f'[{r.name}]\nlocation = /var/db/repos/{r.name}\nsync-type = {r.sync_type}\n'
+                     f'sync-uri = {r.sync_uri}\nauto-sync = yes\n' for r in repositories)
 
 
 def dracut_conf(dracut: DracutSettings) -> str:
@@ -157,12 +141,9 @@ def dracut_conf(dracut: DracutSettings) -> str:
         File contents.
     """
     lines = [f'hostonly="{"yes" if dracut.hostonly else "no"}"', f'compress="{dracut.compress}"']
-    for key, values in (
-        ('add_dracutmodules', dracut.add_modules),
-        ('omit_dracutmodules', dracut.omit_modules),
-        ('add_drivers', dracut.add_drivers),
-        ('omit_drivers', dracut.omit_drivers),
-    ):
+    for key, values in (('add_dracutmodules', dracut.add_modules), ('omit_dracutmodules',
+                                                                    dracut.omit_modules),
+                        ('add_drivers', dracut.add_drivers), ('omit_drivers', dracut.omit_drivers)):
         if values:
             lines.append(f'{key}+=" {_words(values)} "')
     lines.extend(f'{key}="{value}"' for key, value in sorted(dracut.extra.items()))
@@ -204,10 +185,8 @@ def autologin_dropin(image: ImageSettings) -> str | None:
     """
     if not image.autologin:
         return None
-    return (
-        '[Service]\nExecStart=\n'
-        f'ExecStart=-/sbin/agetty --autologin {image.autologin_user} --noclear %I $TERM\n'
-    )
+    return ('[Service]\nExecStart=\n'
+            f'ExecStart=-/sbin/agetty --autologin {image.autologin_user} --noclear %I $TERM\n')
 
 
 def ssh_keygen_unit(image: ImageSettings) -> str | None:
@@ -226,12 +205,10 @@ def ssh_keygen_unit(image: ImageSettings) -> str | None:
     """
     if not image.generate_ssh_host_keys:
         return None
-    return (
-        '[Unit]\nDescription=Generate SSH host keys (sshd is not started)\n'
-        f'Before=getty@{image.autologin_tty}.service getty.target sshd.service\n\n'
-        '[Service]\nType=oneshot\nExecStart=/usr/bin/ssh-keygen -A\n\n'
-        '[Install]\nWantedBy=multi-user.target\n'
-    )
+    return ('[Unit]\nDescription=Generate SSH host keys (sshd is not started)\n'
+            f'Before=getty@{image.autologin_tty}.service getty.target sshd.service\n\n'
+            '[Service]\nType=oneshot\nExecStart=/usr/bin/ssh-keygen -A\n\n'
+            '[Install]\nWantedBy=multi-user.target\n')
 
 
 def esp_read_only_dropin(image: ImageSettings) -> str | None:
@@ -268,8 +245,8 @@ def ssh_config(hosts: Iterable[SSHHost]) -> str | None:
         File contents, or :py:data:`None` when there are no blocks.
     """
     blocks = [
-        f'Host {" ".join(h.patterns)}\n'
-        + ''.join(f'    {key} {value}\n' for key, value in h.options.items())
+        f'Host {" ".join(h.patterns)}\n' + ''.join(f'    {key} {value}\n'
+                                                   for key, value in h.options.items())
         for h in hosts
     ]
     return '\n'.join(blocks) or None
@@ -297,14 +274,11 @@ def bashrc(bash: BashSettings, scripts: Iterable[str] = ()) -> str:
     lines = [f'alias {name}={shlex.quote(value)}' for name, value in sorted(bash.aliases.items())]
     lines.extend(f'set -o {option}' for option in bash.set_options)
     lines.extend(
-        f'export {name}={shlex.quote(value)}' for name, value in sorted(bash.environment.items())
-    )
+        f'export {name}={shlex.quote(value)}' for name, value in sorted(bash.environment.items()))
     if bash.shopt:
         lines.append(f'shopt -s {_words(bash.shopt)}')
-    lines.extend(
-        f'bind {shlex.quote(f"set {name} {value}")}'
-        for name, value in sorted(bash.readline.items())
-    )
+    lines.extend(f'bind {shlex.quote(f"set {name} {value}")}'
+                 for name, value in sorted(bash.readline.items()))
     lines.extend(f'bind {binding}' for binding in bash.bindings)
     lines.extend(script.rstrip('\n') for script in scripts)
     return '# shellcheck shell=bash\n' + _FUNCTIONS.lstrip() + ''.join(f'{x}\n' for x in lines)

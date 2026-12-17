@@ -35,9 +35,8 @@ SECURE_BOOT = 'SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c'
 def _boot_variable(settings: Settings, uuid: str = ESP_UUID) -> None:
     efivars = settings.secure_boot.efivars_dir
     efivars.mkdir(exist_ok=True)
-    (efivars / BOOT_PARTITION_VARIABLE).write_bytes(
-        b'\x06\x00\x00\x00' + f'{uuid}\0'.encode('utf-16-le')
-    )
+    (efivars / BOOT_PARTITION_VARIABLE).write_bytes(b'\x06\x00\x00\x00' +
+                                                    f'{uuid}\0'.encode('utf-16-le'))
 
 
 def _with_partuuids(devices: list[LsblkDevice]) -> list[LsblkDevice]:
@@ -51,11 +50,9 @@ def _vault(tmp_path: Path) -> Path:
     (vault / 'wifi').mkdir(parents=True)
     (vault / 'wifi' / 'home.nmconnection').write_text(
         '[connection]\nid=home\npermissions=user:someone;\n'
-        '[wifi-security]\nkey-mgmt=wpa-psk\npsk=secret\n'
-    )
-    (vault / 'wifi' / 'cafe.nmconnection').write_text(
-        '[connection]\nid=cafe\n[wifi-security]\nkey-mgmt=wpa-psk\npsk-flags=1\n'
-    )
+        '[wifi-security]\nkey-mgmt=wpa-psk\npsk=secret\n')
+    (vault / 'wifi' / 'cafe.nmconnection'
+     ).write_text('[connection]\nid=cafe\n[wifi-security]\nkey-mgmt=wpa-psk\npsk-flags=1\n')
     (vault / 'rescue-ssh').mkdir()
     (vault / 'rescue-ssh' / 'id_ed25519').write_text('private\n')
     (vault / 'rescue-ssh' / 'id_ed25519.pub').write_text('ssh-ed25519 AAAAK\n')
@@ -73,9 +70,8 @@ def _mounted_at(path: Path) -> object:
     return temporary_directory
 
 
-async def test_boot_vault_partition(
-    mocker: MockerFixture, settings: Settings, lsblk_devices: list[LsblkDevice]
-) -> None:
+async def test_boot_vault_partition(mocker: MockerFixture, settings: Settings,
+                                    lsblk_devices: list[LsblkDevice]) -> None:
     mocker.patch('tatsh_rescue.rescue.block_devices', return_value=_with_partuuids(lsblk_devices))
     with pytest.raises(RescueError, match='did not boot through systemd-boot'):
         await boot_vault_partition(settings)
@@ -90,14 +86,12 @@ async def test_boot_vault_partition(
 
 
 @pytest.mark.usefixtures('rescue_root')
-async def test_load_vault(
-    mocker: MockerFixture, settings: Settings, tmp_path: Path, rescue_root: Path
-) -> None:
+async def test_load_vault(mocker: MockerFixture, settings: Settings, tmp_path: Path,
+                          rescue_root: Path) -> None:
     settings = settings.updated('image', ssh_keys=('id_ed25519', 'id_ecdsa', 'id_rsa'))
     mocker.patch('tatsh_rescue.rescue.boot_vault_partition', return_value=Path('/dev/sdb4'))
-    mocker.patch(
-        'tatsh_rescue.rescue.anyio.TemporaryDirectory', side_effect=_mounted_at(_vault(tmp_path))
-    )
+    mocker.patch('tatsh_rescue.rescue.anyio.TemporaryDirectory',
+                 side_effect=_mounted_at(_vault(tmp_path)))
     run = mocker.patch('tatsh_rescue.rescue.run')
     result = await load_vault(settings)
     assert result.wifi_profiles == 1
@@ -130,9 +124,8 @@ async def test_load_empty_vault(mocker: MockerFixture, settings: Settings, tmp_p
 
 
 @pytest.mark.parametrize('accept', [False, True])
-async def test_offer_login_without_keys(
-    mocker: MockerFixture, settings: Settings, rescue_root: Path, *, accept: bool
-) -> None:
+async def test_offer_login_without_keys(mocker: MockerFixture, settings: Settings,
+                                        rescue_root: Path, *, accept: bool) -> None:
     load = mocker.patch('tatsh_rescue.rescue.load_vault')
     load.return_value.ssh_keys = ()
     assert not await offer_login(settings, accept=accept)
@@ -152,29 +145,24 @@ async def test_sshd_running(mocker: MockerFixture, *, active: bool) -> None:
     succeeds.assert_called_once_with('systemctl', 'is-active', '--quiet', 'sshd.service')
 
 
-async def test_offer_login_adds_keys(
-    mocker: MockerFixture, settings: Settings, rescue_root: Path
-) -> None:
+async def test_offer_login_adds_keys(mocker: MockerFixture, settings: Settings,
+                                     rescue_root: Path) -> None:
     load = mocker.patch('tatsh_rescue.rescue.load_vault')
     load.return_value.ssh_keys = ('id_ed25519', 'id rsa')
     code = await offer_login(settings, accept=True)
     ssh = rescue_root / 'root' / '.ssh'
     assert code == (
-        f'eval "$(ssh-agent -s)" >/dev/null; ssh-add {ssh / "id_ed25519"} \'{ssh / "id rsa"}\'\n'
-    )
+        f'eval "$(ssh-agent -s)" >/dev/null; ssh-add {ssh / "id_ed25519"} \'{ssh / "id rsa"}\'\n')
 
 
 @pytest.mark.parametrize(('mounted', 'mapped'), [(True, True), (False, False), (False, True)])
-async def test_open_vault(
-    mocker: MockerFixture, settings: Settings, tmp_path: Path, *, mounted: bool, mapped: bool
-) -> None:
+async def test_open_vault(mocker: MockerFixture, settings: Settings, tmp_path: Path, *,
+                          mounted: bool, mapped: bool) -> None:
     settings = settings.updated('image', vault_mount=tmp_path / 'vault')
     mocker.patch('tatsh_rescue.rescue.succeeds', return_value=mounted)
-    mocker.patch(
-        'tatsh_rescue.rescue.anyio.Path.exists',
-        autospec=True,
-        side_effect=lambda path: mapped and path.name == 'rescue-vault',
-    )
+    mocker.patch('tatsh_rescue.rescue.anyio.Path.exists',
+                 autospec=True,
+                 side_effect=lambda path: mapped and path.name == 'rescue-vault')
     mocker.patch('tatsh_rescue.rescue.boot_vault_partition', return_value=Path('/dev/sdb4'))
     run = mocker.patch('tatsh_rescue.rescue.run')
     assert await open_vault(settings) == tmp_path / 'vault'
@@ -186,11 +174,9 @@ async def test_open_vault(
 
 async def test_open_vault_while_loading(mocker: MockerFixture, settings: Settings) -> None:
     mocker.patch('tatsh_rescue.rescue.succeeds', return_value=False)
-    mocker.patch(
-        'tatsh_rescue.rescue.anyio.Path.exists',
-        autospec=True,
-        side_effect=lambda path: path.name == 'rescue-load-vault',
-    )
+    mocker.patch('tatsh_rescue.rescue.anyio.Path.exists',
+                 autospec=True,
+                 side_effect=lambda path: path.name == 'rescue-load-vault')
     run = mocker.patch('tatsh_rescue.rescue.run')
     with pytest.raises(RescueError, match='is using the vault'):
         await open_vault(settings)
@@ -198,33 +184,22 @@ async def test_open_vault_while_loading(mocker: MockerFixture, settings: Setting
 
 
 async def test_load_vault_while_open(mocker: MockerFixture, settings: Settings) -> None:
-    mocker.patch(
-        'tatsh_rescue.rescue.anyio.Path.exists',
-        autospec=True,
-        side_effect=lambda path: path.name == 'rescue-vault',
-    )
+    mocker.patch('tatsh_rescue.rescue.anyio.Path.exists',
+                 autospec=True,
+                 side_effect=lambda path: path.name == 'rescue-vault')
     run = mocker.patch('tatsh_rescue.rescue.run')
     with pytest.raises(RescueError, match='The vault is open read-write'):
         await load_vault(settings)
     run.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    ('mounted', 'mapped', 'expected'),
-    [
-        (True, True, [('sync',), ('umount', '/vault'), ('cryptsetup', 'close', 'rescue-vault')]),
-        (False, True, [('cryptsetup', 'close', 'rescue-vault')]),
-        (False, False, []),
-    ],
-)
-async def test_close_vault(
-    mocker: MockerFixture,
-    settings: Settings,
-    expected: list[tuple[str, ...]],
-    *,
-    mounted: bool,
-    mapped: bool,
-) -> None:
+@pytest.mark.parametrize(('mounted', 'mapped', 'expected'),
+                         [(True, True, [('sync',), ('umount', '/vault'),
+                                        ('cryptsetup', 'close', 'rescue-vault')]),
+                          (False, True, [('cryptsetup', 'close', 'rescue-vault')]),
+                          (False, False, [])])
+async def test_close_vault(mocker: MockerFixture, settings: Settings,
+                           expected: list[tuple[str, ...]], *, mounted: bool, mapped: bool) -> None:
     mocker.patch('tatsh_rescue.rescue.succeeds', return_value=mounted)
     mocker.patch('tatsh_rescue.rescue.anyio.Path.exists', return_value=mapped)
     run = mocker.patch('tatsh_rescue.rescue.run')
@@ -239,15 +214,14 @@ async def test_host_key_fingerprints(mocker: MockerFixture, tmp_path: Path) -> N
     lines = await host_key_fingerprints(tmp_path)
     assert lines == [
         str(tmp_path / 'ssh_host_ed25519_key.pub'),
-        str(tmp_path / 'ssh_host_rsa_key.pub'),
+        str(tmp_path / 'ssh_host_rsa_key.pub')
     ]
     assert output.call_count == 2
 
 
 @pytest.mark.parametrize('everything', [True, False])
-async def test_selftest(
-    mocker: MockerFixture, settings: Settings, rescue_root: Path, *, everything: bool
-) -> None:
+async def test_selftest(mocker: MockerFixture, settings: Settings, rescue_root: Path, *,
+                        everything: bool) -> None:
     efivars = settings.secure_boot.efivars_dir
     efivars.mkdir()
     ssh = rescue_root / 'etc' / 'ssh'
@@ -268,12 +242,12 @@ async def test_selftest(
     assert 'not-running-sshd.service' in results
 
 
-async def test_selftest_without_optional_checks(
-    mocker: MockerFixture, settings: Settings, rescue_root: Path
-) -> None:
-    settings = settings.updated(
-        'image', esp_read_only=False, generate_ssh_host_keys=False, selftest_commands=()
-    )
+async def test_selftest_without_optional_checks(mocker: MockerFixture, settings: Settings,
+                                                rescue_root: Path) -> None:
+    settings = settings.updated('image',
+                                esp_read_only=False,
+                                generate_ssh_host_keys=False,
+                                selftest_commands=())
     mocker.patch('tatsh_rescue.rescue.output', return_value='rescue\n')
     mocker.patch('tatsh_rescue.rescue.succeeds', return_value=True)
     names = [r.name for r in await selftest(settings)]

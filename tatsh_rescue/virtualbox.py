@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING
 import logging
 import shlex
 import uuid
 
+from typing_extensions import override
 import anyio
 
 from .errors import CommandFailed, RescueError
@@ -20,16 +21,8 @@ if TYPE_CHECKING:
     from .config import Settings
     from .vmbase import Disk
 
-__all__ = (
-    'CONTROLLER',
-    'VBOXMANAGE_TIMEOUT',
-    'VirtualBox',
-    'attach_disk',
-    'configure_nvram',
-    'ensure_vm',
-    'vm_info',
-    'vmdk_descriptor',
-)
+__all__ = ('CONTROLLER', 'VBOXMANAGE_TIMEOUT', 'VirtualBox', 'attach_disk', 'configure_nvram',
+           'ensure_vm', 'vm_info', 'vmdk_descriptor')
 
 log = logging.getLogger(__name__)
 
@@ -76,12 +69,10 @@ def vmdk_descriptor(target: Path, size: int, *, device: bool) -> str:
         msg = f'`{target}` is {size} bytes, not a multiple of {_SECTOR}.'
         raise VMError(msg)
     kind = 'fullDevice' if device else 'monolithicFlat'
-    return (
-        '# Disk DescriptorFile\nversion=1\nCID=fffffffe\nparentCID=ffffffff\n'
-        f'createType="{kind}"\n\n# Extent description\n'
-        f'RW {size // _SECTOR} FLAT "{target}" 0\n\n'
-        '# The Disk Data Base\n#DDB\n\nddb.virtualHWVersion = "4"\nddb.adapterType="ide"\n'
-    )
+    return ('# Disk DescriptorFile\nversion=1\nCID=fffffffe\nparentCID=ffffffff\n'
+            f'createType="{kind}"\n\n# Extent description\n'
+            f'RW {size // _SECTOR} FLAT "{target}" 0\n\n'
+            '# The Disk Data Base\n#DDB\n\nddb.virtualHWVersion = "4"\nddb.adapterType="ide"\n')
 
 
 def _extent(descriptor: str) -> list[str]:
@@ -147,64 +138,20 @@ async def ensure_vm(settings: Settings) -> Path:
     name = settings.vm.name
     if (info := await vm_info(name)) is None:
         await _vbox('createvm', '--name', name, '--ostype', settings.vm.os_type, '--register')
-        await _vbox(
-            'storagectl',
-            name,
-            '--name',
-            CONTROLLER,
-            '--add',
-            'sata',
-            '--controller',
-            'IntelAhci',
-            '--portcount',
-            '1',
-        )
+        await _vbox('storagectl', name, '--name', CONTROLLER, '--add', 'sata', '--controller',
+                    'IntelAhci', '--portcount', '1')
         log.info('Created VirtualBox machine `%s`.', name)
         info = await vm_info(name) or {}
     if info.get('VMState') not in _OFF_STATES:
         msg = f'VirtualBox machine `{name}` is running. Power it off first.'
         raise VMError(msg)
     await anyio.Path(settings.vm.serial_log.parent).mkdir(parents=True, exist_ok=True)
-    await _vbox(
-        'modifyvm',
-        name,
-        '--memory',
-        str(settings.vm.memory),
-        '--cpus',
-        str(settings.vm.cpus),
-        '--firmware',
-        'efi64',
-        '--graphicscontroller',
-        'vmsvga',
-        '--vram',
-        '16',
-        '--nic1',
-        'nat',
-        '--audio-enabled',
-        'off',
-        '--usb-ohci',
-        'off',
-        '--usb-ehci',
-        'off',
-        '--usb-xhci',
-        'off',
-        '--rtc-use-utc',
-        'on',
-        '--boot1',
-        'disk',
-        '--boot2',
-        'none',
-        '--boot3',
-        'none',
-        '--boot4',
-        'none',
-        '--uart1',
-        '0x3F8',
-        '4',
-        '--uart-mode1',
-        'file',
-        str(settings.vm.serial_log),
-    )
+    await _vbox('modifyvm', name, '--memory', str(settings.vm.memory), '--cpus',
+                str(settings.vm.cpus), '--firmware', 'efi64', '--graphicscontroller', 'vmsvga',
+                '--vram', '16', '--nic1', 'nat', '--audio-enabled', 'off', '--usb-ohci', 'off',
+                '--usb-ehci', 'off', '--usb-xhci', 'off', '--rtc-use-utc', 'on', '--boot1', 'disk',
+                '--boot2', 'none', '--boot3', 'none', '--boot4', 'none', '--uart1', '0x3F8', '4',
+                '--uart-mode1', 'file', str(settings.vm.serial_log))
     return Path(info['CfgFile']).parent
 
 
@@ -241,14 +188,12 @@ async def configure_nvram(settings: Settings, lists: Mapping[str, bytes]) -> Non
         for var, data in lists.items():
             await current.unlink(missing_ok=True)
             try:
-                await _vbox(
-                    'modifynvram',
-                    name,
-                    'queryvar',
-                    f'--name={var}',
-                    f'--filename={current}',
-                    quiet=True,
-                )
+                await _vbox('modifynvram',
+                            name,
+                            'queryvar',
+                            f'--name={var}',
+                            f'--filename={current}',
+                            quiet=True)
             except RescueError:
                 log.debug('NVRAM variable `%s` is not set yet.', var)
             if await current.exists() and await current.read_bytes() == data:
@@ -302,18 +247,8 @@ async def attach_disk(settings: Settings, vm_dir: Path, target: Path, *, device:
         log.info('The disk `%s` is already attached.', vmdk)
         return
     if current != 'none':
-        await _vbox(
-            'storageattach',
-            name,
-            '--storagectl',
-            CONTROLLER,
-            '--port',
-            '0',
-            '--device',
-            '0',
-            '--medium',
-            'none',
-        )
+        await _vbox('storageattach', name, '--storagectl', CONTROLLER, '--port', '0', '--device',
+                    '0', '--medium', 'none')
         if Path(current).parent == vm_dir:
             await _vbox('closemedium', 'disk', current)
     if existing and current != str(vmdk):
@@ -323,26 +258,13 @@ async def attach_disk(settings: Settings, vm_dir: Path, target: Path, *, device:
             log.debug('`%s` was not registered.', vmdk)
     await vmdk_file.write_text(descriptor, encoding='utf-8')
     await vmdk_file.chmod(0o600)
-    await _vbox(
-        'storageattach',
-        name,
-        '--storagectl',
-        CONTROLLER,
-        '--port',
-        '0',
-        '--device',
-        '0',
-        '--type',
-        'hdd',
-        '--medium',
-        str(vmdk),
-    )
+    await _vbox('storageattach', name, '--storagectl', CONTROLLER, '--port', '0', '--device', '0',
+                '--type', 'hdd', '--medium', str(vmdk))
     log.info('The disk of `%s` is `%s`.', name, target)
 
 
 class VirtualBox(VMBackend):
     """The test machine in VirtualBox (``VBoxManage``)."""
-
     @override
     async def is_running(self) -> bool:
         info = await vm_info(self.settings.vm.name)

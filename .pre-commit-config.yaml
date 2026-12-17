@@ -46,14 +46,18 @@ repos:
           - '--frozen'
         id: 'uv-sync'
     repo: 'https://github.com/astral-sh/uv-pre-commit'
-    rev: '0.13.16'
+    rev: '0.13.17'
   - hooks:
       - args:
           - '--fix'
         id: 'ruff-check'
-      - id: 'ruff-format'
     repo: 'https://github.com/astral-sh/ruff-pre-commit'
     rev: 'v0.17.6'
+  - hooks:
+      - id: 'yapf'
+        name: 'check Python files are formatted'
+    repo: 'https://github.com/google/yapf'
+    rev: 'v0.43.0'
   - hooks:
       - id: 'check-github-actions'
       - id: 'check-github-workflows'

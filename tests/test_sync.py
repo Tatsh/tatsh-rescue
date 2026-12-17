@@ -63,16 +63,9 @@ def test_matching_profile() -> None:
 
 
 @pytest.mark.parametrize('wallet', [True, False])
-async def test_stage(
-    mocker: MockerFixture,
-    monkeypatch: pytest.MonkeyPatch,
-    settings: Settings,
-    drive: Drive,
-    tmp_path: Path,
-    caplog: pytest.LogCaptureFixture,
-    *,
-    wallet: bool,
-) -> None:
+async def test_stage(mocker: MockerFixture, monkeypatch: pytest.MonkeyPatch, settings: Settings,
+                     drive: Drive, tmp_path: Path, caplog: pytest.LogCaptureFixture, *,
+                     wallet: bool) -> None:
     caplog.set_level('INFO')
     settings = settings.updated('sync_vault', wifi_patterns=('HOME', 'oth*'))
     _prepare_machine(settings)
@@ -80,9 +73,8 @@ async def test_stage(
     mocker.patch('tatsh_rescue.sync.os.uname').return_value.nodename = 'this-host'
     mocker.patch('tatsh_rescue.sync.output', side_effect=_fake_output)
     run = mocker.patch('tatsh_rescue.sync.run')
-    mocker.patch(
-        'tatsh_rescue.sync.shutil.which', return_value='/usr/bin/kwallet-query' if wallet else None
-    )
+    mocker.patch('tatsh_rescue.sync.shutil.which',
+                 return_value='/usr/bin/kwallet-query' if wallet else None)
     fill = mocker.patch('tatsh_rescue.sync.fill_profile', side_effect=['filled', None])
     stage_dir = tmp_path / 'stage'
     stage_dir.mkdir()
@@ -104,10 +96,8 @@ async def test_stage(
     assert (tool / 'src' / 'tatsh_rescue' / 'main.py').exists()
     assert not list(tool.rglob('__pycache__'))
     assert 'pydantic' in (tool / 'requirements.txt').read_text()
-    assert json.loads((tool / 'settings.json').read_text())['sync-vault']['wifi_patterns'] == [
-        'HOME',
-        'oth*',
-    ]
+    assert json.loads(
+        (tool / 'settings.json').read_text())['sync-vault']['wifi_patterns'] == ['HOME', 'oth*']
     assert (stage_dir / 'README.md').read_text().startswith('# Recovery vault')
     commands = [c.args for c in run.call_args_list]
     assert any(c[:2] == ('cryptsetup', 'luksHeaderBackup') for c in commands)
@@ -117,13 +107,8 @@ async def test_stage(
     assert ('filled' in caplog.text) is wallet
 
 
-async def test_stage_without_luks(
-    mocker: MockerFixture,
-    settings: Settings,
-    drive: Drive,
-    tmp_path: Path,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
+async def test_stage_without_luks(mocker: MockerFixture, settings: Settings, drive: Drive,
+                                  tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
     def no_luks(*args: str, **kwargs: object) -> str:
         if args[0] == 'blkid':
             raise CommandFailed(args[0], 2)
@@ -142,27 +127,12 @@ async def test_stage_without_luks(
     fill.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    ('dry_run', 'was_mounted', 'shared', 'host_files', 'rsyncs'),
-    [
-        (False, False, True, 'parent', 3),
-        (True, True, True, 'other', 3),
-        (True, True, False, None, 1),
-        (False, True, False, 'missing', 1),
-    ],
-)
-async def test_sync_vault(
-    mocker: MockerFixture,
-    settings: Settings,
-    drive: Drive,
-    tmp_path: Path,
-    host_files: str | None,
-    rsyncs: int,
-    *,
-    dry_run: bool,
-    was_mounted: bool,
-    shared: bool,
-) -> None:
+@pytest.mark.parametrize(('dry_run', 'was_mounted', 'shared', 'host_files', 'rsyncs'),
+                         [(False, False, True, 'parent', 3), (True, True, True, 'other', 3),
+                          (True, True, False, None, 1), (False, True, False, 'missing', 1)])
+async def test_sync_vault(mocker: MockerFixture, settings: Settings, drive: Drive, tmp_path: Path,
+                          host_files: str | None, rsyncs: int, *, dry_run: bool, was_mounted: bool,
+                          shared: bool) -> None:
     if shared:
         settings.sync_vault.shared_dir.mkdir(parents=True)
     match host_files:

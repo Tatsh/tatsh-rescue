@@ -37,7 +37,6 @@ cdflag
 cdrommsf
 cflags
 changevar
-charliermarsh
 chattr
 checkmark
 checkwinsize
@@ -81,6 +80,7 @@ dropin
 drwxr
 dryrun
 dunder
+eeyore
 efibootmgr
 efikeys
 efitools
@@ -371,6 +371,7 @@ xattrs
 xfsprogs
 xhci
 yapf
+yapfignore
 yarnrc
 zizmor
 Ångström

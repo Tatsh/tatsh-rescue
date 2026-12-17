@@ -14,15 +14,8 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-__all__ = (
-    'Profile',
-    'fill_profile',
-    'keyfile_escape',
-    'keyfile_value',
-    'parse_profile',
-    'wallet_psk',
-    'with_psk',
-)
+__all__ = ('Profile', 'fill_profile', 'keyfile_escape', 'keyfile_value', 'parse_profile',
+           'wallet_psk', 'with_psk')
 
 log = logging.getLogger(__name__)
 
@@ -45,7 +38,6 @@ class Profile(NamedTuple):
     """``psk-flags`` (``1`` means a desktop secret agent stores the password)."""
     uuid: str | None
     """Connection UUID."""
-
     @property
     def needs_wallet(self) -> bool:
         """Whether the password is stored by the desktop and missing from the file."""
@@ -114,13 +106,11 @@ def parse_profile(lines: Sequence[str], fallback_name: str) -> Profile:
     Profile
         The fields.
     """
-    return Profile(
-        key_management=keyfile_value(lines, _SECTION, 'key-mgmt'),
-        name=keyfile_value(lines, 'connection', 'id') or fallback_name,
-        psk=keyfile_value(lines, _SECTION, 'psk'),
-        psk_flags=keyfile_value(lines, _SECTION, 'psk-flags') or '0',
-        uuid=keyfile_value(lines, 'connection', 'uuid'),
-    )
+    return Profile(key_management=keyfile_value(lines, _SECTION, 'key-mgmt'),
+                   name=keyfile_value(lines, 'connection', 'id') or fallback_name,
+                   psk=keyfile_value(lines, _SECTION, 'psk'),
+                   psk_flags=keyfile_value(lines, _SECTION, 'psk-flags') or '0',
+                   uuid=keyfile_value(lines, 'connection', 'uuid'))
 
 
 def with_psk(lines: Sequence[str], psk: str) -> list[str] | None:
@@ -177,21 +167,9 @@ async def wallet_psk(user: str, uuid: str, *, limit: float = 180) -> str | None:
         The password, or :py:data:`None` when unavailable.
     """
     run_dir = f'/run/user/{pwd.getpwnam(user).pw_uid}'
-    command = (
-        'runuser',
-        '-u',
-        user,
-        '--',
-        'env',
-        f'XDG_RUNTIME_DIR={run_dir}',
-        f'DBUS_SESSION_BUS_ADDRESS=unix:path={run_dir}/bus',
-        'kwallet-query',
-        '-r',
-        f'{{{uuid}}};{_SETTING}',
-        '-f',
-        _FOLDER,
-        'kdewallet',
-    )
+    command = ('runuser', '-u', user, '--', 'env', f'XDG_RUNTIME_DIR={run_dir}',
+               f'DBUS_SESSION_BUS_ADDRESS=unix:path={run_dir}/bus', 'kwallet-query', '-r',
+               f'{{{uuid}}};{_SETTING}', '-f', _FOLDER, 'kdewallet')
     with anyio.move_on_after(limit):
         proc = await anyio.run_process(command, check=False, stderr=PIPE, stdout=PIPE)
         if proc.returncode != 0:
@@ -235,8 +213,7 @@ async def fill_profile(user: str, path: Path) -> str | None:
     if profile.uuid is None or (psk := await wallet_psk(user, profile.uuid)) is None:
         await file.unlink()
         return (
-            f'Wi-Fi profile {profile.name} was not copied (no password in the KWallet of {user}).'
-        )
+            f'Wi-Fi profile {profile.name} was not copied (no password in the KWallet of {user}).')
     if (new := with_psk(lines, psk)) is None:
         return f'Wi-Fi profile {profile.name} has an unexpected layout and is copied unchanged.'
     await file.write_text(''.join(new), encoding='utf-8')

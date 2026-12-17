@@ -21,14 +21,23 @@ SB_DESCRIPTOR = {
     'interface-types': ['uefi'],
     'mapping': {
         'device': 'flash',
-        'executable': {'filename': '/fw/CODE.secboot.fd', 'format': 'raw'},
-        'nvram-template': {'filename': '/fw/VARS.fd', 'format': 'raw'},
+        'executable': {
+            'filename': '/fw/CODE.secboot.fd',
+            'format': 'raw'
+        },
+        'nvram-template': {
+            'filename': '/fw/VARS.fd',
+            'format': 'raw'
+        }
     },
-    'targets': [
-        {'architecture': 'aarch64', 'machines': ['virt-*']},
-        {'architecture': 'x86_64', 'machines': ['pc-q35-*']},
-    ],
-    'features': ['requires-smm', 'secure-boot'],
+    'targets': [{
+        'architecture': 'aarch64',
+        'machines': ['virt-*']
+    }, {
+        'architecture': 'x86_64',
+        'machines': ['pc-q35-*']
+    }],
+    'features': ['requires-smm', 'secure-boot']
 }
 
 
@@ -41,27 +50,15 @@ def _qemu_settings(settings: Settings, tmp_path: Path) -> Settings:
         update={
             'firmware_code': tmp_path / 'CODE.fd',
             'firmware_vars': tmp_path / 'VARS.fd',
-            'machine_dir': tmp_path / 'qemu',
-        }
-    )
+            'machine_dir': tmp_path / 'qemu'
+        })
     return settings.updated('vm', qemu=qemu)
 
 
-@pytest.mark.parametrize(
-    ('char', 'keys'),
-    [
-        ('a', ['a']),
-        ('Z', ['shift', 'z']),
-        ('7', ['7']),
-        (' ', ['spc']),
-        ('\n', ['ret']),
-        ('/', ['slash']),
-        ('>', ['shift', 'dot']),
-        ('"', ['shift', 'apostrophe']),
-        ('$', ['shift', '4']),
-        ('|', ['shift', 'backslash']),
-    ],
-)
+@pytest.mark.parametrize(('char', 'keys'), [('a', ['a']), ('Z', ['shift', 'z']), ('7', ['7']),
+                                            (' ', ['spc']), ('\n', ['ret']), ('/', ['slash']),
+                                            ('>', ['shift', 'dot']), ('"', ['shift', 'apostrophe']),
+                                            ('$', ['shift', '4']), ('|', ['shift', 'backslash'])])
 def test_key_codes(char: str, keys: list[str]) -> None:
     assert key_codes(char) == keys
 
@@ -91,9 +88,10 @@ async def test_firmware_paths_from_descriptors(settings: Settings, tmp_path: Pat
 @pytest.mark.parametrize('directory', ['none', 'empty'])
 async def test_firmware_paths_missing(settings: Settings, tmp_path: Path, directory: str) -> None:
     (tmp_path / 'empty').mkdir()
-    (tmp_path / 'empty' / 'nosb.json').write_text(
-        json.dumps({**SB_DESCRIPTOR, 'features': []}), encoding='utf-8'
-    )
+    (tmp_path / 'empty' / 'nosb.json').write_text(json.dumps({
+        **SB_DESCRIPTOR, 'features': []
+    }),
+                                                  encoding='utf-8')
     qemu = settings.vm.qemu.model_copy(update={'firmware_descriptors': tmp_path / directory})
     with pytest.raises(VMError, match='describes OVMF with Secure Boot'):
         await firmware_paths(qemu)
@@ -124,9 +122,8 @@ async def test_qmp_error(tmp_path: Path) -> None:
             await qmp.execute('bogus')
 
 
-async def test_prepare_and_start(
-    mocker: MockerFixture, settings: Settings, tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
+async def test_prepare_and_start(mocker: MockerFixture, settings: Settings, tmp_path: Path,
+                                 caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level('INFO')
     settings = _qemu_settings(settings.updated('vm', hidden=True), tmp_path)
     machine = QEMU(settings)
@@ -153,21 +150,12 @@ async def test_prepare_and_start(
     assert f'file:{settings.vm.serial_log}' in command
 
 
-@pytest.mark.parametrize(
-    ('accelerator', 'usable', 'expected', 'cpu'),
-    [('auto', False, 'tcg', 'max'), ('tcg', True, 'tcg', 'max'), ('kvm', False, 'kvm', 'host')],
-)
-async def test_start_accelerator(
-    mocker: MockerFixture,
-    settings: Settings,
-    tmp_path: Path,
-    accelerator: str,
-    expected: str,
-    cpu: str,
-    caplog: pytest.LogCaptureFixture,
-    *,
-    usable: bool,
-) -> None:
+@pytest.mark.parametrize(('accelerator', 'usable', 'expected', 'cpu'),
+                         [('auto', False, 'tcg', 'max'), ('tcg', True, 'tcg', 'max'),
+                          ('kvm', False, 'kvm', 'host')])
+async def test_start_accelerator(mocker: MockerFixture, settings: Settings, tmp_path: Path,
+                                 accelerator: str, expected: str, cpu: str,
+                                 caplog: pytest.LogCaptureFixture, *, usable: bool) -> None:
     settings = _qemu_settings(settings.updated('vm', hidden=False), tmp_path)
     qemu = settings.vm.qemu.model_copy(update={'accelerator': accelerator})
     machine = QEMU(settings.updated('vm', qemu=qemu))
@@ -216,14 +204,13 @@ async def test_power_off_waits_for_process(settings: Settings, tmp_path: Path) -
 
 
 @pytest.mark.parametrize(('close_on_quit', 'serve_after_quit'), [(True, 0), (False, 1)])
-async def test_power_off_waits(
-    settings: Settings, tmp_path: Path, serve_after_quit: int, *, close_on_quit: bool
-) -> None:
+async def test_power_off_waits(settings: Settings, tmp_path: Path, serve_after_quit: int, *,
+                               close_on_quit: bool) -> None:
     machine = QEMU(_qemu_settings(settings, tmp_path))
     await anyio.Path(machine.qmp_socket.parent).mkdir(parents=True)
-    server = FakeQMP(
-        machine.qmp_socket, close_on_quit=close_on_quit, serve_after_quit=serve_after_quit
-    )
+    server = FakeQMP(machine.qmp_socket,
+                     close_on_quit=close_on_quit,
+                     serve_after_quit=serve_after_quit)
     async with server.serving():
         await machine.power_off()
         assert not await machine.is_running()

@@ -21,10 +21,8 @@ if TYPE_CHECKING:
 
     from pytest_mock import MockerFixture
 
-AGENT = (
-    '[connection]\nid=home\nuuid=05e9\npermissions=user:someone;\n\n'
-    '[wifi-security]\nkey-mgmt=wpa-psk\npsk-flags=1\n\n[ipv4]\nmethod=auto\n'
-)
+AGENT = ('[connection]\nid=home\nuuid=05e9\npermissions=user:someone;\n\n'
+         '[wifi-security]\nkey-mgmt=wpa-psk\npsk-flags=1\n\n[ipv4]\nmethod=auto\n')
 
 
 def test_keyfile_escape() -> None:
@@ -51,24 +49,17 @@ def test_with_psk() -> None:
     assert with_psk(['[wifi-security]\n', 'key-mgmt=wpa-psk\n'], 'x') is None
 
 
-@pytest.mark.parametrize(
-    ('returncode', 'stdout', 'expected'),
-    [
-        (0, json.dumps({'psk': 'secret'}).encode(), 'secret'),
-        (0, json.dumps({'psk': ''}).encode(), None),
-        (0, json.dumps(['psk']).encode(), None),
-        (0, b'not json', None),
-        (4, b'', None),
-    ],
-)
-async def test_wallet_psk(
-    mocker: MockerFixture, returncode: int, stdout: bytes, expected: str | None
-) -> None:
+@pytest.mark.parametrize(('returncode', 'stdout', 'expected'), [(0, json.dumps({
+    'psk': 'secret'
+}).encode(), 'secret'), (0, json.dumps({
+    'psk': ''
+}).encode(), None), (0, json.dumps(['psk']).encode(), None), (0, b'not json', None),
+                                                                (4, b'', None)])
+async def test_wallet_psk(mocker: MockerFixture, returncode: int, stdout: bytes,
+                          expected: str | None) -> None:
     mocker.patch('tatsh_rescue.kwallet.pwd.getpwnam').return_value.pw_uid = 1000
-    run_process = mocker.patch(
-        'tatsh_rescue.kwallet.anyio.run_process',
-        return_value=CompletedProcess(('x',), returncode, stdout, b''),
-    )
+    run_process = mocker.patch('tatsh_rescue.kwallet.anyio.run_process',
+                               return_value=CompletedProcess(('x',), returncode, stdout, b''))
     assert await wallet_psk('someone', '05e9') == expected
     command = run_process.call_args.args[0]
     assert command[:4] == ('runuser', '-u', 'someone', '--')
@@ -96,9 +87,8 @@ async def test_fill_profile(mocker: MockerFixture, tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize('content', [AGENT, AGENT.replace('uuid=05e9\n', '')])
-async def test_fill_profile_drops_unusable(
-    mocker: MockerFixture, tmp_path: Path, content: str
-) -> None:
+async def test_fill_profile_drops_unusable(mocker: MockerFixture, tmp_path: Path,
+                                           content: str) -> None:
     profile = tmp_path / 'home.nmconnection'
     profile.write_text(content)
     mocker.patch('tatsh_rescue.kwallet.wallet_psk', return_value=None)

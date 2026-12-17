@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING, Self, override
+from typing import TYPE_CHECKING, Self
 import logging
 import sys
 import time
@@ -15,21 +15,13 @@ from rich.console import Console, Group
 from rich.live import Live
 from rich.spinner import Spinner
 from rich.text import Text
+from typing_extensions import override
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
-__all__ = (
-    'DisplayHandler',
-    'ProgressDisplay',
-    'Reporter',
-    'StepState',
-    'paused',
-    'reporter',
-    'reporting',
-    'status',
-    'step',
-)
+__all__ = ('DisplayHandler', 'ProgressDisplay', 'Reporter', 'StepState', 'paused', 'reporter',
+           'reporting', 'status', 'step')
 
 log = logging.getLogger(__name__)
 
@@ -48,13 +40,12 @@ class StepState(Enum):
 _STATE_STYLES = {
     StepState.DONE: ('☑', 'bold green', 'green'),
     StepState.FAILED: ('☒', 'bold red', 'red'),
-    StepState.RUNNING: ('☐', 'bold cyan', 'bold cyan'),
+    StepState.RUNNING: ('☐', 'bold cyan', 'bold cyan')
 }
 
 
 class Reporter:
     """Reports steps as log messages. The base for :py:class:`ProgressDisplay`."""
-
     @property
     def active(self) -> bool:
         """Whether a live display is drawn (command output is then captured)."""
@@ -262,9 +253,10 @@ class ProgressDisplay(Reporter):
         return Group(self._checklist(), self._spinner)
 
     def _resume(self) -> None:
-        self._live = Live(
-            console=self.console, get_renderable=self._render, refresh_per_second=8, transient=True
-        )
+        self._live = Live(console=self.console,
+                          get_renderable=self._render,
+                          refresh_per_second=8,
+                          transient=True)
         self._live.start()
 
     def _suspend(self) -> None:
@@ -275,7 +267,6 @@ class ProgressDisplay(Reporter):
 
 class DisplayHandler(logging.Handler):
     """Log handler that shows messages on a :py:class:`ProgressDisplay`."""
-
     def __init__(self, display: ProgressDisplay, level: int = logging.INFO) -> None:
         super().__init__(level)
         self.display = display
@@ -298,7 +289,8 @@ class DisplayHandler(logging.Handler):
             self.display.status(message)
 
 
-_REPORTER: ContextVar[Reporter] = ContextVar('tatsh_rescue_reporter', default=Reporter())  # ruff: ignore[mutable-contextvar-default]
+_REPORTER: ContextVar[Reporter] = ContextVar(
+    'tatsh_rescue_reporter', default=Reporter())  # ruff: ignore[mutable-contextvar-default]
 
 
 def reporter() -> Reporter:

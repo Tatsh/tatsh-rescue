@@ -11,7 +11,7 @@ local utils = import 'utils.libjsonnet';
   want_flatpak: false,
   want_snap: false,
   supported_platforms: 'linux',
-  supported_python_versions: ['3.12', '3.13', '3.14'],
+  supported_python_versions: ['3.11', '3.12', '3.13', '3.14'],
   package_json+: {
     cspell+: {
       ignorePaths+: ['tatsh_rescue/data/**'],
@@ -42,6 +42,7 @@ local utils = import 'utils.libjsonnet';
           platformdirs: utils.latestPypiPackageVersionCaret('platformdirs'),
           pydantic: utils.latestPypiPackageVersionCaret('pydantic'),
           rich: utils.latestPypiPackageVersionCaret('rich'),
+          'typing-extensions': utils.latestPypiPackageVersionCaret('typing-extensions'),
           'virt-firmware': utils.latestPypiPackageVersionCaret('virt-firmware'),
         },
         group+: {

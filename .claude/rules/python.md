@@ -9,6 +9,8 @@
   - `missing-todo-author`: Do not add an author in `TODO` comments.
   - `missing-todo-colon`: Do not add a colon in `TODO` comments.
   - `missing-todo-link`: Do not add a link in `TODO` comments.
+  - `missing-trailing-comma`: Disabled because it may conflict with a formatter. By default, do not
+    add trailing commas.
   - `multi-line-summary-first-line`: Summary lines are not required to be positioned on the first
     physical line of the docstring directly after the `"""`.
   - `subprocess-without-shell-equals-true`: This rule is disabled because it conflicts with
@@ -30,6 +32,15 @@
   ```python
   def my_function(param1: int, param2: str, param3: bool) -> None:
       pass
+  ```
+
+- When a function or method signature does not fit in 100 characters, write its parameters aligned
+  vertically without excessive new lines or a trailing comma:
+
+  ```python
+  def long_function(param1: int,
+                    param2: int,
+                    param3: int) -> None:
   ```
 
 - Calling `subprocess` functions with `shell=True` is highly discouraged.
@@ -104,7 +115,6 @@
           raise RuntimeError(body.get('error', 'Unknown'))
       else:
           return ''
-
 
   # After
   def handle_response(status: int, body: dict[str, str]) -> str:
@@ -234,7 +244,6 @@
 
   ```python
   from bascom import setup_logging
-
 
   @click.command()
   @click.option('-d', '--debug', is_flag=True)

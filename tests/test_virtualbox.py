@@ -40,14 +40,8 @@ async def test_vm_info(vbox: FakeVBox) -> None:
 async def test_ensure_vm_creates(vbox: FakeVBox, settings: Settings) -> None:
     vm_dir = await ensure_vm(settings)
     assert vm_dir == vbox.vm_dir
-    assert (
-        'createvm',
-        '--name',
-        'rescue-test',
-        '--ostype',
-        'Gentoo_64',
-        '--register',
-    ) in vbox.calls
+    assert ('createvm', '--name', 'rescue-test', '--ostype', 'Gentoo_64',
+            '--register') in vbox.calls
     modify = next(c for c in vbox.calls if c[0] == 'modifyvm')
     assert '--uart-mode1' in modify
     assert str(settings.vm.serial_log) in modify
@@ -115,9 +109,8 @@ async def test_power_off(vbox: FakeVBox, vbox_settings: Settings, state: str) ->
     assert not any(c[0] == 'controlvm' for c in vbox.calls)
 
 
-async def test_backend(
-    vbox: FakeVBox, settings: Settings, caplog: pytest.LogCaptureFixture
-) -> None:
+async def test_backend(vbox: FakeVBox, settings: Settings,
+                       caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level('INFO')
     settings.vm.test_image.write_bytes(b'\0' * 512)
     backend = VirtualBox(settings)

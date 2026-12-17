@@ -45,9 +45,8 @@ async def unmount_automounted(drive: Drive, *, apply: bool = True) -> None:
         await run('udisksctl', 'unmount', '--block-device', str(device), interactive=True)
 
 
-def update_steps(
-    target: Sequence[str], *, apply: bool, fresh: bool, skip_build: bool, sync: bool
-) -> list[tuple[str, ...]]:
+def update_steps(target: Sequence[str], *, apply: bool, fresh: bool, skip_build: bool,
+                 sync: bool) -> list[tuple[str, ...]]:
     """
     List the commands an update runs.
 
@@ -73,22 +72,19 @@ def update_steps(
     applied = ('--apply',) if apply else ()
     return [
         *(() if skip_build else (('build', *(('--fresh',) if fresh else ()), *applied),)),
-        ('write', *target, *applied),
-        *((('sync-vault', *target, *applied),) if sync else ()),
+        ('write', *target, *applied), *((('sync-vault', *target, *applied),) if sync else ())
     ]
 
 
-async def update(
-    settings: Settings,
-    selector: str | None = None,
-    *,
-    apply: bool = False,
-    debug: bool = False,
-    fresh: bool = False,
-    image: bool = False,
-    skip_build: bool = False,
-    sync: bool = False,
-) -> str:
+async def update(settings: Settings,
+                 selector: str | None = None,
+                 *,
+                 apply: bool = False,
+                 debug: bool = False,
+                 fresh: bool = False,
+                 image: bool = False,
+                 skip_build: bool = False,
+                 sync: bool = False) -> str:
     """
     Build, then write (and optionally sync) the rescue drive or the test image.
 

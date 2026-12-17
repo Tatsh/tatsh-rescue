@@ -11,7 +11,6 @@ class RescueError(Exception):
 
 class CommandFailed(RescueError):
     """A system command exited with a non-zero status."""
-
     def __init__(self, command: str, returncode: int, stdout: str = '', detail: str = '') -> None:
         message = f'`{command}` exited with status {returncode}.'
         super().__init__(f'{message}\n{detail}' if detail else message)
@@ -27,7 +26,6 @@ class CommandFailed(RescueError):
 
 class CommandTimedOut(RescueError):
     """A system command did not finish in time and was stopped."""
-
     def __init__(self, command: str, timeout: float) -> None:
         super().__init__(f'`{command}` did not finish within {timeout:g} seconds and was stopped.')
         self.command = command

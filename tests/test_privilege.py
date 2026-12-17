@@ -18,9 +18,8 @@ if TYPE_CHECKING:
 
 
 @pytest.mark.parametrize(('uid', 'prefix'), [(1000, ['sudo']), (0, [])])
-async def test_run_as_root(
-    mocker: MockerFixture, settings: Settings, uid: int, prefix: list[str]
-) -> None:
+async def test_run_as_root(mocker: MockerFixture, settings: Settings, uid: int,
+                           prefix: list[str]) -> None:
     mocker.patch('tatsh_rescue.system.os.geteuid', return_value=uid)
     mocker.patch('tatsh_rescue.privilege.sys.executable', '/usr/bin/python3')
     seen: dict[str, object] = {}
@@ -36,13 +35,7 @@ async def test_run_as_root(
     assert await run_as_root(settings, ('write', 'S'), debug=True) == 3
     command = seen['command']
     assert isinstance(command, list)
-    assert command[: len(prefix) + 4] == [
-        *prefix,
-        '/usr/bin/python3',
-        '-B',
-        '-m',
-        'tatsh_rescue',
-    ]
+    assert command[:len(prefix) + 4] == [*prefix, '/usr/bin/python3', '-B', '-m', 'tatsh_rescue']
     assert command[-3:] == ['--debug', 'write', 'S']
     assert seen['mode'] == 0o600
     assert isinstance(seen['settings'], dict)

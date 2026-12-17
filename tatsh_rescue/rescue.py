@@ -21,24 +21,10 @@ if TYPE_CHECKING:
     from .config import Settings
     from .typing import LsblkDevice
 
-__all__ = (
-    'BOOT_PARTITION_VARIABLE',
-    'LOGIN_MARKER',
-    'NM_RUNTIME_DIR',
-    'ROOT_SSH_DIR',
-    'SSH_DIR',
-    'CheckResult',
-    'LoadResult',
-    'boot_vault_partition',
-    'close_vault',
-    'host_key_fingerprints',
-    'load_vault',
-    'offer_login',
-    'open_vault',
-    'selftest',
-    'sshd_running',
-    'start_login',
-)
+__all__ = ('BOOT_PARTITION_VARIABLE', 'LOGIN_MARKER', 'NM_RUNTIME_DIR', 'ROOT_SSH_DIR', 'SSH_DIR',
+           'CheckResult', 'LoadResult', 'boot_vault_partition', 'close_vault',
+           'host_key_fingerprints', 'load_vault', 'offer_login', 'open_vault', 'selftest',
+           'sshd_running', 'start_login')
 
 log = logging.getLogger(__name__)
 
@@ -173,9 +159,9 @@ async def _load_wifi(vault: Path) -> tuple[int, list[str]]:
             skipped.append(profile.name)
             continue
         dest = target / path.name
-        await dest.write_text(
-            ''.join(line for line in lines if not line.startswith('permissions=')), encoding='utf-8'
-        )
+        await dest.write_text(''.join(
+            line for line in lines if not line.startswith('permissions=')),
+                              encoding='utf-8')
         await dest.chmod(0o600)
         loaded += 1
     if loaded:
@@ -232,12 +218,10 @@ async def load_vault(settings: Settings) -> LoadResult:
     async with _mounted_read_only(settings) as vault:
         loaded, skipped = await _load_wifi(vault)
         keys, hosts = await _load_ssh(settings, vault)
-    return LoadResult(
-        known_hosts=tuple(hosts),
-        skipped_profiles=tuple(skipped),
-        ssh_keys=tuple(keys),
-        wifi_profiles=loaded,
-    )
+    return LoadResult(known_hosts=tuple(hosts),
+                      skipped_profiles=tuple(skipped),
+                      ssh_keys=tuple(keys),
+                      wifi_profiles=loaded)
 
 
 async def open_vault(settings: Settings) -> Path:
@@ -388,23 +372,16 @@ async def selftest(settings: Settings) -> list[CheckResult]:
         results.append(CheckResult(name=name, passed=await succeeds(*command)))
 
     secure_boot = anyio.Path(
-        settings.secure_boot.efivars_dir / 'SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c'
-    )
+        settings.secure_boot.efivars_dir / 'SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c')
     results.append(
-        CheckResult(
-            name='secure-boot',
-            passed=await secure_boot.is_file() and (await secure_boot.read_bytes())[4:5] == b'\1',
-        )
-    )
+        CheckResult(name='secure-boot',
+                    passed=await secure_boot.is_file()
+                    and (await secure_boot.read_bytes())[4:5] == b'\1'))
     await check('verity', 'sh', '-c', 'veritysetup status root | grep -q "status:  *verified"')
     await check('root-overlay', 'sh', '-c', '[ "$(findmnt -no FSTYPE /)" = overlay ]')
     if image.esp_read_only:
-        await check(
-            'esp-read-only',
-            'sh',
-            '-c',
-            'ls /boot >/dev/null; findmnt -no OPTIONS /boot | grep -q "^ro,"',
-        )
+        await check('esp-read-only', 'sh', '-c',
+                    'ls /boot >/dev/null; findmnt -no OPTIONS /boot | grep -q "^ro,"')
     await check('no-failed-units', 'sh', '-c', '[ -z "$(systemctl --failed --no-legend)" ]')
     try:
         hostname = (await output('hostname')).strip()
@@ -414,23 +391,15 @@ async def selftest(settings: Settings) -> list[CheckResult]:
     for service in image.enable_services:
         await check(f'service-{service}', 'systemctl', 'is-active', '--quiet', service)
     for service in image.disable_services:
-        await check(
-            f'not-running-{service}',
-            'sh',
-            '-c',
-            f'! systemctl is-active --quiet {shlex.quote(service)}',
-        )
+        await check(f'not-running-{service}', 'sh', '-c',
+                    f'! systemctl is-active --quiet {shlex.quote(service)}')
     if image.generate_ssh_host_keys:
         results.append(
-            CheckResult(
-                name='ssh-host-keys',
-                passed=any([
-                    p
-                    async for p in anyio.Path(SSH_DIR).glob('ssh_host_*_key.pub')
-                    if (await p.stat()).st_size
-                ]),
-            )
-        )
+            CheckResult(name='ssh-host-keys',
+                        passed=any([
+                            p async for p in anyio.Path(SSH_DIR).glob('ssh_host_*_key.pub')
+                            if (await p.stat()).st_size
+                        ])))
     for command in image.selftest_commands:
         await check(f'command-{command}', 'sh', '-c', f'command -v {shlex.quote(command)}')
     return results

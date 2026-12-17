@@ -46,9 +46,8 @@ def test_as_root(mocker: MockerFixture, settings: Settings) -> None:
 
 
 async def test_run_passes_options(mocker: MockerFixture) -> None:
-    run_process = mocker.patch(
-        'tatsh_rescue.system.anyio.run_process', return_value=CompletedProcess(('x',), 0, None)
-    )
+    run_process = mocker.patch('tatsh_rescue.system.anyio.run_process',
+                               return_value=CompletedProcess(('x',), 0, None))
     mocker.patch.dict('tatsh_rescue.system.os.environ', {'BASE': '1'}, clear=True)
     await run('x', env={'EXTRA': '2'}, stdin_data=b'data')
     kwargs = run_process.call_args.kwargs
@@ -58,16 +57,14 @@ async def test_run_passes_options(mocker: MockerFixture) -> None:
 
 
 async def test_output(mocker: MockerFixture) -> None:
-    mocker.patch(
-        'tatsh_rescue.system.anyio.run_process', return_value=CompletedProcess(('x',), 0, b'text\n')
-    )
+    mocker.patch('tatsh_rescue.system.anyio.run_process',
+                 return_value=CompletedProcess(('x',), 0, b'text\n'))
     assert await output('x') == 'text\n'
 
 
 async def test_output_quiet(mocker: MockerFixture) -> None:
-    run_process = mocker.patch(
-        'tatsh_rescue.system.anyio.run_process', return_value=CompletedProcess(('x',), 0, b'')
-    )
+    run_process = mocker.patch('tatsh_rescue.system.anyio.run_process',
+                               return_value=CompletedProcess(('x',), 0, b''))
     await output('x', quiet=True)
     assert run_process.call_args.kwargs['stderr'] == PIPE
     await output('x')
@@ -75,16 +72,14 @@ async def test_output_quiet(mocker: MockerFixture) -> None:
 
 
 async def test_output_empty(mocker: MockerFixture) -> None:
-    mocker.patch(
-        'tatsh_rescue.system.anyio.run_process', return_value=CompletedProcess(('x',), 0, None)
-    )
+    mocker.patch('tatsh_rescue.system.anyio.run_process',
+                 return_value=CompletedProcess(('x',), 0, None))
     assert not await output('x')
 
 
 async def test_run_failed(mocker: MockerFixture) -> None:
-    mocker.patch(
-        'tatsh_rescue.system.anyio.run_process', side_effect=CalledProcessError(3, ('x', 'y z'))
-    )
+    mocker.patch('tatsh_rescue.system.anyio.run_process',
+                 side_effect=CalledProcessError(3, ('x', 'y z')))
     with pytest.raises(CommandFailed, match=r"`x 'y z'` exited with status 3") as info:
         await run('x', 'y z')
     assert info.value.returncode == 3
@@ -98,9 +93,8 @@ async def test_run_not_installed(mocker: MockerFixture) -> None:
 
 @pytest.mark.parametrize(('returncode', 'expected'), [(0, True), (1, False)])
 async def test_succeeds(mocker: MockerFixture, returncode: int, *, expected: bool) -> None:
-    mocker.patch(
-        'tatsh_rescue.system.anyio.run_process', return_value=CompletedProcess(('x',), returncode)
-    )
+    mocker.patch('tatsh_rescue.system.anyio.run_process',
+                 return_value=CompletedProcess(('x',), returncode))
     assert await succeeds('x') is expected
 
 
@@ -161,8 +155,6 @@ async def test_run_interactive_pauses(mocker: MockerFixture) -> None:
 
 
 async def test_time_limit() -> None:
-    with (
-        pytest.raises(CommandTimedOut, match=r'`slow` did not finish within 0\.01 seconds'),
-        time_limit(0.01, 'slow'),
-    ):
+    with (pytest.raises(CommandTimedOut, match=r'`slow` did not finish within 0\.01 seconds'),
+          time_limit(0.01, 'slow')):
         await anyio.sleep(1)

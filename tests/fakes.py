@@ -27,16 +27,12 @@ __all__ = ('FakeBuildSystem', 'FakeFirmware', 'FakeQMP', 'FakeVBox')
 KERNEL = '6.18.67-gentoo-dist'
 ROOT_HASH = '0123456789abcdef' * 4
 FINGERPRINT = '13EBBDBEDE7A12775DFDB1BABB572E0E2D182910'
-INITRD_PATHS = (
-    'usr/lib/systemd/systemd-veritysetup',
-    'usr/lib/systemd/system-generators/systemd-veritysetup-generator',
-)
-LISTING = (
-    'drwxr-xr-x 0/0 1 2026-12-15 00:00 /\n'
-    'drwxr-xr-x 0/0 1 2026-12-15 00:00 //etc\n'
-    '-rw-r--r-- 0/0 1 2026-12-15 00:00 //etc/hostname\n'
-    'lrwxrwxrwx 0/0 1 2026-12-15 00:00 //etc/mtab -> ../proc/self/mounts\n'
-)
+INITRD_PATHS = ('usr/lib/systemd/systemd-veritysetup',
+                'usr/lib/systemd/system-generators/systemd-veritysetup-generator')
+LISTING = ('drwxr-xr-x 0/0 1 2026-12-15 00:00 /\n'
+           'drwxr-xr-x 0/0 1 2026-12-15 00:00 //etc\n'
+           '-rw-r--r-- 0/0 1 2026-12-15 00:00 //etc/hostname\n'
+           'lrwxrwxrwx 0/0 1 2026-12-15 00:00 //etc/mtab -> ../proc/self/mounts\n')
 
 
 @dataclass
@@ -100,9 +96,8 @@ class FakeBuildSystem:
             case ('tar', *_):
                 self.make_chroot()
             case ('chroot', root, *rest) if 'python3 -m venv' in rest[-1] and self.site_packages:
-                (Path(root) / 'opt/tatsh-rescue/lib/python3.14/site-packages').mkdir(
-                    parents=True, exist_ok=True
-                )
+                (Path(root) / 'opt/tatsh-rescue/lib/python3.14/site-packages').mkdir(parents=True,
+                                                                                     exist_ok=True)
             case ('chroot', _, *rest) if 'mksquashfs' in rest[-1]:
                 (out / 'root.squashfs').write_bytes(b'r' * self.root_size)
             case ('chroot', _, *rest) if 'dracut' in rest[-1]:
@@ -159,8 +154,7 @@ class FakeBuildSystem:
                 return self.mounts
             case ('chroot', _, *rest) if 'lsinitrd' in rest[-1]:
                 return ''.join(
-                    f'-rwxr-xr-x 1 root root 0 Dec 1 00:00 {p}\n' for p in self.initrd_paths
-                )
+                    f'-rwxr-xr-x 1 root root 0 Dec 1 00:00 {p}\n' for p in self.initrd_paths)
             case ('chroot', _, *rest) if 'unsquashfs' in rest[-1]:
                 return self.listing
             case ('veritysetup', 'format', *options):
@@ -204,7 +198,7 @@ class FakeVBox:
                 self.vms[name] = {
                     'CfgFile': str(self.vm_dir / f'{name}.vbox'),
                     'SATA-0-0': 'none',
-                    'VMState': self.state,
+                    'VMState': self.state
                 }
             case ('modifynvram', _, 'listvars') if self.nvram is None:
                 raise CommandFailed(failed, 1)
@@ -222,8 +216,7 @@ class FakeVBox:
             case ('modifynvram', _, 'changevar', var, filename):
                 if self.nvram is not None and not self.stuck_nvram:
                     self.nvram[var.removeprefix('--name=')] = Path(
-                        filename.removeprefix('--filename=')
-                    ).read_bytes()
+                        filename.removeprefix('--filename=')).read_bytes()
             case ('startvm', name, *_):
                 self.vms[name]['VMState'] = 'running'
             case ('controlvm', name, 'poweroff'):
@@ -231,9 +224,8 @@ class FakeVBox:
             case ('controlvm', _, 'keyboardputstring', typed) if SELFTEST_COMMAND in typed:
                 with self.serial_log.open('a') as f:
                     f.write(self.results)
-            case ('controlvm', _, 'keyboardputstring', typed) if self.ready and typed.startswith(
-                'n\n'
-            ):
+            case ('controlvm', _, 'keyboardputstring',
+                  typed) if self.ready and typed.startswith('n\n'):
                 self.serial_log.write_text(f'{READY_MARKER}\n')
             case _:
                 pass
@@ -313,7 +305,8 @@ class FakeFirmware:
         else:
             self.path(var).write_bytes(b'\x07\x00\x00\x00' + data)
 
-    def __call__(self, *args: str, **kwargs: object) -> str:  # ruff: ignore[complex-structure, too-many-branches]
+    # ruff: disable[complex-structure, too-many-branches]
+    def __call__(self, *args: str, **kwargs: object) -> str:
         self.calls.append(args)
         failed = ' '.join(args)
         match args:
@@ -321,9 +314,8 @@ class FakeFirmware:
                 name = options[options.index('-subj') + 1].removeprefix('/CN=')
                 key = Path(options[options.index('-keyout') + 1])
                 key.write_text(f'KEY:{name}', encoding='utf-8')
-                Path(options[options.index('-out') + 1]).write_text(
-                    f'CERT:{name}', encoding='utf-8'
-                )
+                Path(options[options.index('-out') + 1]).write_text(f'CERT:{name}',
+                                                                    encoding='utf-8')
             case ('openssl', 'x509', '-in', crt, '-noout', '-pubkey'):
                 return f'PUB {Path(crt).read_text(encoding="utf-8").removeprefix("CERT:")}\n'
             case ('openssl', 'pkey', '-in', key, '-pubout'):
@@ -334,8 +326,7 @@ class FakeFirmware:
                 return f'subject=CN={Path(crt).read_text(encoding="utf-8").removeprefix("CERT:")}\n'
             case ('openssl', 'x509', '-in', crt, '-outform', 'DER', '-out', der):
                 Path(der).write_bytes(
-                    f'DER:{Path(crt).read_text(encoding="utf-8").removeprefix("CERT:")}'.encode()
-                )
+                    f'DER:{Path(crt).read_text(encoding="utf-8").removeprefix("CERT:")}'.encode())
             case ('openssl', 'x509', '-inform', 'DER', '-in', der, '-noout', '-pubkey'):
                 return f'PUB {Path(der).read_bytes().decode().removeprefix("DER:")}'
             case ('openssl', 'x509', '-inform', 'DER', '-in', der, '-noout', '-subject', *_):
@@ -373,6 +364,8 @@ class FakeFirmware:
             case _:
                 pass
         return ''
+
+    # ruff: enable[complex-structure, too-many-branches]
 
 
 @dataclass
@@ -428,10 +421,8 @@ class FakeQMP:
         Self
             The server.
         """
-        async with (
-            await anyio.create_unix_listener(self.path) as listener,
-            anyio.create_task_group() as group,
-        ):
+        async with (await anyio.create_unix_listener(self.path) as
+                    listener, anyio.create_task_group() as group):
 
             async def serve() -> None:
                 while not self.stopped.is_set() or self.serve_after_quit > 0:
