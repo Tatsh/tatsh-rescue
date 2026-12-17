@@ -70,12 +70,12 @@ First build and first drive
    tatsh-rescue known-hosts
    tatsh-rescue build
    tatsh-rescue write /dev/sdX
-   tatsh-rescue sync
+   tatsh-rescue sync-vault
 
 ``write`` erases a drive without the rescue layout only after you type its serial number, then
 prompts for a new vault passphrase. Afterwards, commands find the drive by its partition names,
-and the drive argument can be omitted. ``sync`` copies the recovery material of this machine into
-the vault.
+and the drive argument can be omitted. ``sync-vault`` copies the recovery material of this machine
+into the vault.
 
 Check the result in a virtual machine before relying on it:
 

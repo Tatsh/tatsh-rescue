@@ -19,7 +19,7 @@ def test_update_steps() -> None:
     assert update_steps(('/dev/sdb',), fresh=True, skip_build=False, sync=True) == [
         ('build', '--fresh'),
         ('write', '/dev/sdb'),
-        ('sync', '/dev/sdb'),
+        ('sync-vault', '/dev/sdb'),
     ]
     assert update_steps(('--image',), fresh=False, skip_build=True, sync=False) == [
         ('write', '--image')
@@ -36,7 +36,7 @@ async def test_update_image(mocker: MockerFixture, settings: Settings) -> None:
     assert [c.args[1] for c in run_as_root.call_args_list] == [
         ('build',),
         ('write', '--image'),
-        ('sync', '--image'),
+        ('sync-vault', '--image'),
     ]
 
 

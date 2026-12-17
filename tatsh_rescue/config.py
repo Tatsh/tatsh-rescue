@@ -585,7 +585,7 @@ class DriveSettings(_Model):
 
 
 class SyncSettings(_Model):
-    """What ``sync`` saves from a machine into a vault."""
+    """What ``sync-vault`` saves from a machine into a vault."""
 
     etc_dir: Path = Path('/etc')
     """Configuration directory (an etckeeper repository is bundled from it)."""

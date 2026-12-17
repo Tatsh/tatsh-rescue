@@ -25,8 +25,8 @@ the mount point do not depend on the serial number.
 Privileges
 ----------
 
-``build``, ``write``, ``sync``, and the Secure Boot commands need root. Started as another user,
-each one runs itself again through ``sudo`` with the resolved settings in a private temporary
+``build``, ``write``, ``sync-vault``, and the Secure Boot commands need root. Started as another
+user, each one runs itself again through ``sudo`` with the resolved settings in a private temporary
 file, and exits with the status of the root process. ``vault`` runs single steps through
 ``sudo``. ``vm`` runs as the user.
 

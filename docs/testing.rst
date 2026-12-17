@@ -34,12 +34,12 @@ Test image
 ----------
 
 The test image (``vm.test_image``) is a sparse file of ``vm.test_image_size`` bytes that stands in
-for a USB drive. ``write``, ``sync``, and ``update`` take ``--image`` to attach it as a loop device
-and use it in place of a drive. Test a full run before writing a USB drive:
+for a USB drive. ``write``, ``sync-vault``, and ``update`` take ``--image`` to attach it as a loop
+device and use it in place of a drive. Test a full run before writing a USB drive:
 
 .. code-block:: shell
 
-   tatsh-rescue update --image --sync
+   tatsh-rescue update --image --sync-vault
    tatsh-rescue vm test
 
 The first ``write`` to a new image prompts for the serial number ``test-image`` and a vault

@@ -64,7 +64,7 @@ Sections
    extra KEK certificates with their pinned SHA-256, and the EFI variable names.
 
 ``[sync]``
-   What ``sync`` saves: ``/etc`` files and directories, Wi-Fi profile patterns, the shared
+   What ``sync-vault`` saves: ``/etc`` files and directories, Wi-Fi profile patterns, the shared
    directory merged into the vault root, and an optional directory of host files.
 
 ``[known_hosts]``

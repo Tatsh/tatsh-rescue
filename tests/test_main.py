@@ -243,7 +243,7 @@ def test_sync(runner: CliRunner, mocker: MockerFixture, drive: Drive, tmp_path: 
     result = runner.invoke(
         main,
         [
-            'sync',
+            'sync-vault',
             '-n',
             '--shared-dir',
             str(tmp_path),
@@ -267,7 +267,7 @@ def test_sync_image(runner: CliRunner, mocker: MockerFixture, drive: Drive) -> N
     attach.return_value.__aenter__.return_value = drive
     find = mocker.patch('tatsh_rescue.main.find_drive')
     sync = mocker.patch('tatsh_rescue.main.sync_vault')
-    result = runner.invoke(main, ['sync', '--image'])
+    result = runner.invoke(main, ['sync-vault', '--image'])
     assert result.exit_code == 0
     assert sync.call_args.args[1] is drive
     find.assert_not_called()
@@ -284,7 +284,7 @@ def test_known_hosts(runner: CliRunner, mocker: MockerFixture, tmp_path: Path) -
 
 def test_update(runner: CliRunner, mocker: MockerFixture) -> None:
     update = mocker.patch('tatsh_rescue.main.update', return_value='SERIAL1')
-    result = runner.invoke(main, ['update', '--fresh', '--sync', '/dev/sdb'])
+    result = runner.invoke(main, ['update', '--fresh', '--sync-vault', '/dev/sdb'])
     assert result.exit_code == 0
     assert result.output == 'Updated SERIAL1.\n'
     assert update.call_args.args[1] == '/dev/sdb'
@@ -303,7 +303,7 @@ def test_update_debug_after_command(runner: CliRunner, mocker: MockerFixture) ->
     assert update.call_args.kwargs['debug'] is True
 
 
-@pytest.mark.parametrize('command', ['sync', 'update', 'write'])
+@pytest.mark.parametrize('command', ['sync-vault', 'update', 'write'])
 def test_image_and_drive(runner: CliRunner, mocker: MockerFixture, command: str) -> None:
     update = mocker.patch('tatsh_rescue.main.update')
     result = runner.invoke(main, [command, '--image', '/dev/sdb'])

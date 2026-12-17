@@ -49,7 +49,7 @@ def update_steps(
     Parameters
     ----------
     target : Sequence[str]
-        Arguments that select the drive of the ``write`` and ``sync`` steps (a device, or
+        Arguments that select the drive of the ``write`` and ``sync-vault`` steps (a device, or
         ``--image`` for the test image).
     fresh : bool
         Start the build from a new stage3.
@@ -66,7 +66,7 @@ def update_steps(
     return [
         *(() if skip_build else (('build', *(('--fresh',) if fresh else ())),)),
         ('write', *target),
-        *((('sync', *target),) if sync else ()),
+        *((('sync-vault', *target),) if sync else ()),
     ]
 
 

@@ -18,7 +18,7 @@ The command creates ``secureboot/PK.*``, ``secureboot/KEK.*``, ``secureboot/GUID
 of the directory. Existing keys are not replaced (an empty file counts as missing). Names (followed
 by the year), key size, and validity come from ``secure_boot.key_names``, ``key_bits``, and
 ``key_days``. A directory with keys of the per-machine layout (``*/secureboot/PK.key``) is
-refused. ``sync`` merges the directory into the vault root.
+refused. ``sync-vault`` merges the directory into the vault root.
 
 Moving a machine to the shared keys
 -----------------------------------

@@ -1,6 +1,6 @@
 # Recovery vault
 
-Written by `tatsh-rescue sync`. Passphrases are not stored here. They are in the password manager.
+Written by `tatsh-rescue sync-vault`. Passphrases are not stored here. They are in the password manager.
 
 ## Layout
 

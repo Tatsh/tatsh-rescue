@@ -360,7 +360,7 @@ async def write_command(
     )
 
 
-@main.command('sync')
+@main.command('sync-vault')
 @_DRIVE_ARGUMENT
 @click.option('-n', '--dry-run', is_flag=True, help='Only list what would be copied.')
 @click.option(
@@ -377,7 +377,7 @@ async def write_command(
 @click.option('--wallet-user', help='Desktop user whose KWallet has the Wi-Fi passwords.')
 @click.pass_context
 @_async_command(progress=True)
-async def sync_command(
+async def sync_vault_command(
     ctx: click.Context,
     drive: str | None = None,
     host_files_dir: Path | None = None,
@@ -430,7 +430,7 @@ async def known_hosts_command(ctx: click.Context, source: Path) -> None:
 )
 @click.option('--image', is_flag=True, help='Write the VirtualBox test image instead of a drive.')
 @click.option('--skip-build', is_flag=True, help='Write the last build without building.')
-@click.option('--sync', 'sync_', is_flag=True, help='Also save this machine into the vault.')
+@click.option('--sync-vault', 'sync_', is_flag=True, help='Also save this machine into the vault.')
 @click.pass_context
 @_async_command()
 async def update_command(

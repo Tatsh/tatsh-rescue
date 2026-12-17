@@ -11,7 +11,7 @@ Updating the drive
 ``update`` powers off the test machine, builds, and writes the rescue drive. A drive with the
 rescue layout is updated in place. The root and verity partitions are rewritten only when they do
 not verify against the new build, and the EFI system partition is synchronised file by file. The
-vault is not changed. Add ``--sync`` to also save this machine into the vault, and
+vault is not changed. Add ``--sync-vault`` to also save this machine into the vault, and
 ``--skip-build`` to write the last build again. Partitions of the drive that the desktop mounted
 are unmounted with ``udisksctl`` before the drive is written.
 
@@ -24,19 +24,19 @@ Saving a machine into the vault
 
 .. code-block:: shell
 
-   tatsh-rescue sync
-   tatsh-rescue sync --dry-run
+   tatsh-rescue sync-vault
+   tatsh-rescue sync-vault --dry-run
 
-``sync`` copies LUKS headers, partition tables, Secure Boot variables, the etckeeper history, SSH
-host keys, selected ``/etc`` files, Wi-Fi profiles, the shared keys, and the source of this
+``sync-vault`` copies LUKS headers, partition tables, Secure Boot variables, the etckeeper history,
+SSH host keys, selected ``/etc`` files, Wi-Fi profiles, the shared keys, and the source of this
 program with its settings. ``sync.host_files_dir`` goes to ``<host>/stuff/``
 (``sync.host_files_vault_dir``) with its file modes. Files in ``/etc`` are saved under
 ``<host>/etc/`` with the names in ``sync.etc_files`` (``kernel/cmdline`` as ``cmdline``,
 ``zfs/zpool.cache`` as ``zpool.cache``). Files in the vault are never deleted. The changes are
 listed on the terminal. ``--dry-run`` opens the vault read-only and lists what would be copied.
 
-Run ``sync`` on each machine whose recovery material belongs in the vault. On a machine without
-this program, the vault includes its source (``tatsh-rescue/`` in the vault, see the vault
+Run ``sync-vault`` on each machine whose recovery material belongs in the vault. On a machine
+without this program, the vault includes its source (``tatsh-rescue/`` in the vault, see the vault
 README).
 
 Wi-Fi passwords stored in KWallet are read from the wallet of the user who ran ``sudo`` (or
@@ -73,10 +73,10 @@ as ``/etc/ssh/ssh_known_hosts``.
 Progress and time limits
 ------------------------
 
-On a terminal, ``build``, ``write``, ``sync``, ``vm test``, and the Secure Boot commands display a
-checklist of steps with a spinner and the latest output line. Commands that prompt (``sudo``,
-``cryptsetup``) pause the display. With ``--debug`` or without a terminal, the steps are log
-messages instead.
+On a terminal, ``build``, ``write``, ``sync-vault``, ``vm test``, and the Secure Boot commands
+display a checklist of steps with a spinner and the latest output line. Commands that prompt
+(``sudo``, ``cryptsetup``) pause the display. With ``--debug`` or without a terminal, the steps are
+log messages instead.
 
 A failed command includes its last lines of output in the error. ``VBoxManage``, the keyring,
 ``udevadm settle``, ``nmcli``, and mirror downloads have time limits. A build step that takes

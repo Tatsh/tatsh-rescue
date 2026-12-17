@@ -71,7 +71,7 @@ tatsh-rescue secureboot keys --apply
 Build the rescue system, then write the drive and save this machine into its vault:
 
 ```shell
-tatsh-rescue update --sync
+tatsh-rescue update --sync-vault
 ```
 
 Boot the drive in QEMU with Secure Boot and run the self-test:
