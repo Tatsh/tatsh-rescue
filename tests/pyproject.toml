@@ -1,28 +1,28 @@
 [tool]
 [tool.ruff]
-extend = '../pyproject.toml'
+extend = "../pyproject.toml"
 
 [tool.ruff.lint]
 extend-ignore = [
-  'assert',
-  'missing-docstring-returns-section',
-  'hardcoded-password-argument',
-  'hardcoded-password-string',
-  'implicit-namespace-package',
-  'import-outside-top-level',
-  'magic-value-comparison',
-  'pytest-fixture-autouse',
-  'undocumented-magic-method',
-  'undocumented-public-class',
-  'undocumented-public-function',
-  'undocumented-public-method',
-  'undocumented-public-module',
-  'undocumented-public-nested-class',
-  'undocumented-public-package',
-  'unused-function-parameter',
-  'unused-method-parameter'
+  "assert",
+  "missing-docstring-returns-section",
+  "hardcoded-password-argument",
+  "hardcoded-password-string",
+  "implicit-namespace-package",
+  "import-outside-top-level",
+  "magic-value-comparison",
+  "pytest-fixture-autouse",
+  "undocumented-magic-method",
+  "undocumented-public-class",
+  "undocumented-public-function",
+  "undocumented-public-method",
+  "undocumented-public-module",
+  "undocumented-public-nested-class",
+  "undocumented-public-package",
+  "unused-function-parameter",
+  "unused-method-parameter"
 ]
 preview = true
 
 [tool.ruff.lint.pep8-naming]
-extend-ignore-names = ['test_*']
+extend-ignore-names = ["test_*"]
