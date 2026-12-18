@@ -432,7 +432,7 @@ async def sync_vault_command(ctx: click.Context,
 @click.option('--source',
               default=Path('~/.ssh/known_hosts').expanduser(),
               help='Known hosts file with trusted keys.',
-              show_default=True,
+              show_default='~/.ssh/known_hosts',
               type=click.Path(dir_okay=False, exists=True, path_type=Path))
 @click.pass_context
 @_async_command()

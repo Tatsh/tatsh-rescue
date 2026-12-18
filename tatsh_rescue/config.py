@@ -619,8 +619,11 @@ class Settings(_Model):
     """Build location and sources."""
     bundle: BundleSettings = Field(default_factory=BundleSettings)
     """Single-file build of this program for the vault."""
-    data_dir: Path = CONFIG_DIR / 'files'
-    """Directory whose files replace packaged data files at the same relative path."""
+    data_dir: Path = Field(default_factory=lambda: CONFIG_DIR / 'files')
+    """
+    Directory whose files replace packaged data files at the same relative path
+    (``~/.config/tatsh-rescue/files`` by default).
+    """
     dracut: DracutSettings = Field(default_factory=DracutSettings)
     """Initrd configuration."""
     drives: DriveSettings = Field(default_factory=DriveSettings)
