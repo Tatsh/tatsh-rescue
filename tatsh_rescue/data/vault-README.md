@@ -8,8 +8,7 @@ manager.
 - `secureboot/` has the shared platform key and key exchange key (`PK.key`, `PK.crt`, `KEK.key`,
   `KEK.crt`, `GUID`) of every machine.
 - `recovery-db/` has the signing key of the rescue drives (`db.key`, `db.crt`). Its certificate is
-  in the db of every machine. It signs only the boot files of the rescue drives, never the UKI of a
-  machine.
+  in the db of every machine. It signs only the boot files of the rescue drives.
 - `<host>/secureboot/` has the output of `tatsh-rescue secureboot reset` (variables before the
   reset in `current/`, signed `.auth` files, and `firmware/*.der` for enrolment in firmware setup).
 - `<host>/luks/<uuid>.header`, `.dump`, and `.device` are LUKS header backups and dumps.

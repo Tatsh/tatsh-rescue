@@ -92,6 +92,5 @@ checklist of steps. Add `-d` to any command for debug logs.
 
 ## Documentation
 
-The guide covers installation, configuration, maintenance, Secure Boot keys, the rescue system,
-and testing, and includes a reference for every command and setting. Build it with
-`yarn gen-docs` and open `docs/_build/html/index.html`.
+The guide includes a reference for every command and setting. Build it with `yarn gen-docs` and
+open `docs/_build/html/index.html`.

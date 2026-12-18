@@ -14,8 +14,7 @@ Settings come from these places. A later source replaces an earlier one:
 The file has one table per section (``[build]``, ``[image]``, and so on). Keys and table names use
 hyphens between words (``work-dir``, ``[secure-boot]``). Tables are merged key by key with the
 defaults. A list replaces the default list. An unknown key or an invalid value stops every command
-with a message. ``tatsh-rescue config`` displays the settings in effect as JSON, and its output is a
-complete reference of the current values.
+with a message. ``tatsh-rescue config`` displays the settings in effect as JSON.
 
 When a command runs itself again as root, it passes the resolved settings in a private temporary
 file. The root process does not read your configuration file.
@@ -26,7 +25,7 @@ Commands use that file when there is no configuration file.
 Paths
 -----
 
-Generated files go to state directories, never next to the configuration:
+Generated files go to state directories:
 
 * ``~/.local/state/tatsh-rescue/`` for files your user creates (the SSH known hosts file, the
   serial log and QEMU files of the test machine, and the test image).

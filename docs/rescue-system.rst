@@ -32,7 +32,7 @@ or when two matches have the same name. A name with a backslash or a newline is 
 has the copies in ``/usr/share/tatsh-rescue/root``, and systemd-tmpfiles copies them into ``/root``
 at each boot. Changes to the copies in ``/root`` last until the next shutdown.
 
-The root image on the drive is not encrypted. Put secrets in the vault, not in ``/root``.
+The root image on the drive is not encrypted. Put secrets in the vault.
 
 Loading the vault at login
 --------------------------
@@ -49,8 +49,8 @@ then:
   ``/root/.ssh`` and added to an ``ssh-agent`` in the login shell.
 * A ``known_hosts`` file is built from the SSH host keys of every machine in the vault.
 
-The vault is opened read-only and closed again. The vault of another drive that is plugged in is
-never used. The command finds the drive that systemd-boot started from.
+The vault is opened read-only and closed again. The command uses the vault of the drive that
+systemd-boot started from.
 
 The same steps are available as commands:
 

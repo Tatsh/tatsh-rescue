@@ -11,9 +11,8 @@ self-test) is Python as well. Shell remains only where a shell must evaluate the
 ``eval "$(tatsh-rescue rescue login)"`` in the login profile.
 
 Every file installed into the image is generated from settings by :py:mod:`tatsh_rescue.render`.
-There are no fixed copies of ``make.conf``, ``dracut.conf``, unit files, or ``bashrc``. Optional
-parts (automatic login, read-only ESP, ``dig``, SSH host blocks, console log level, memtest86+)
-are installed only when enabled and removed from an existing chroot when disabled.
+Optional parts (automatic login, read-only ESP, ``dig``, SSH host blocks, console log level,
+memtest86+) are installed only when enabled and removed from an existing chroot when disabled.
 
 One drive
 ---------

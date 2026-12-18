@@ -48,9 +48,9 @@ passphrase.
 Checks
 ------
 
-The machine trusts exactly the Secure Boot keys of the machine that runs the test. PK, KEK, db,
-and dbx are copied into the NVRAM of the test machine, and Secure Boot is turned on. A rescue
-system that boots therefore has signatures this machine accepts.
+PK, KEK, db, and dbx of the machine that runs the test are copied into the NVRAM of the test
+machine, and Secure Boot is turned on. A rescue system that boots in the test therefore boots with
+Secure Boot on this machine.
 
 The self-test checks:
 

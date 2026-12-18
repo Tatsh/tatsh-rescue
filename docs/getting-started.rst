@@ -1,9 +1,8 @@
 Getting started
 ===============
 
-This page goes from an empty setup to a tested rescue drive. One machine, the *seeding machine*,
-builds the system and creates the shared keys. Every other machine only saves its recovery
-material into the vault.
+One machine, the *seeding machine*, builds the system and creates the shared keys. Every other
+machine only saves its recovery material into the vault.
 
 Requirements
 ------------
@@ -42,7 +41,7 @@ Create the shared platform key, key exchange key, and the recovery signing key o
    tatsh-rescue secureboot keys --apply
 
 The keys go to ``sync-vault.shared-dir`` (``/var/lib/tatsh-rescue/keys`` by default). The recovery
-key signs only the boot files of the rescue drive, never the kernel of a machine.
+key signs only the boot files of the rescue drive.
 :doc:`secure-boot` describes how each machine is moved to these keys.
 
 Create the SSH key the rescue system logs in to other machines with:
