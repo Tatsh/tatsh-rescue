@@ -101,7 +101,8 @@ omit = [
   "tests.py",
   "tests/*/test_*.py",
   "tests/test_*.py",
-  "tatsh_rescue/typing.py"
+  "tatsh_rescue/typing.py",
+  "tests/fakes.py"
 ]
 show_missing = true
 
@@ -113,7 +114,8 @@ omit = [
   "tests.py",
   "tests/*/test_*.py",
   "tests/test_*.py",
-  "tatsh_rescue/typing.py"
+  "tatsh_rescue/typing.py",
+  "tests/fakes.py"
 ]
 
 [tool.doc8]

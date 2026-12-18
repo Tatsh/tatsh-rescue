@@ -27,10 +27,10 @@ local utils = import 'utils.libjsonnet';
       },
       coverage+: {
         report+: {
-          omit+: ['tatsh_rescue/typing.py'],
+          omit+: ['tatsh_rescue/typing.py', 'tests/fakes.py'],
         },
         run+: {
-          omit+: ['tatsh_rescue/typing.py'],
+          omit+: ['tatsh_rescue/typing.py', 'tests/fakes.py'],
         },
       },
       poetry+: {
