@@ -51,7 +51,7 @@ class Reporter:
         """Whether a live display is drawn (command output is then captured)."""
         return False
 
-    def finish(self, label: str, *, ok: bool) -> None:  # ruff: ignore[no-self-use]
+    def finish(self, label: str, *, ok: bool) -> None:  # ruff: ignore[unused-self]
         """
         Record the end of a step.
 
@@ -66,7 +66,7 @@ class Reporter:
             log.debug('Step `%s` failed.', label)
 
     @contextmanager
-    def paused(self) -> Generator[None]:  # ruff: ignore[no-self-use]
+    def paused(self) -> Generator[None]:  # ruff: ignore[unused-self]
         """
         Give the terminal to an interactive program.
 
@@ -77,7 +77,7 @@ class Reporter:
         """
         yield
 
-    def start(self, label: str) -> None:  # ruff: ignore[no-self-use]
+    def start(self, label: str) -> None:  # ruff: ignore[unused-self]
         """
         Record the start of a step.
 
@@ -88,7 +88,7 @@ class Reporter:
         """
         log.info('%s.', label)
 
-    def status(self, message: str) -> None:  # ruff: ignore[no-self-use]
+    def status(self, message: str) -> None:  # ruff: ignore[unused-self]
         """
         Show a status message for the running step.
 

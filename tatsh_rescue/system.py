@@ -228,7 +228,7 @@ async def run(*args: str,
         If the command exits with a non-zero status.
     RescueError
         If the program is not installed.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     await _run(args, capture=False, env=env, interactive=interactive, stdin_data=stdin_data)
 
 
@@ -258,7 +258,7 @@ async def output(*args: str, env: Mapping[str, str] | None = None, quiet: bool =
         If the command exits with a non-zero status.
     RescueError
         If the program is not installed.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     return (await _run(args, capture=True, env=env, quiet=quiet, stdin_data=None)).decode()
 
 

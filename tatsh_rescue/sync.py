@@ -180,7 +180,7 @@ async def stage(settings: Settings, drive: Drive, stage_dir: Path, *, apply: boo
     ------
     BundleError
         If ``apply`` is set and the single-file program is missing or out of date.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     host = stage_dir / os.uname().nodename
     log.info('Collecting the LUKS headers of %s.', host.name)
     await _luks(settings, drive, host)

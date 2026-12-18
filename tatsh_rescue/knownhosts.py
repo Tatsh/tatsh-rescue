@@ -103,7 +103,7 @@ async def write_known_hosts(settings: Settings, source: Path) -> int:
     ------
     KnownHostsError
         If one alias has two different keys of the same type.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     lines = await collect_known_hosts(settings, source)
     dest = anyio.Path(settings.known_hosts.path)
     await dest.parent.mkdir(parents=True, exist_ok=True)

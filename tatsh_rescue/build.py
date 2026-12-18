@@ -926,7 +926,7 @@ async def rehearse_build(settings: Settings,
     BuildError
         If a tool, the signing key, a bash script, an Intel ME archive, or the stage3 list is
         missing or does not verify.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     build_settings = settings.build
     async with anyio.TemporaryDirectory() as tmp_name:
         tmp = Path(tmp_name)
@@ -992,7 +992,7 @@ async def build(settings: Settings,
     BuildError
         If a tool, the signing key, a bash script, an Intel ME archive, the stage3, or a built file
         is missing or does not verify.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     async with anyio.TemporaryDirectory() as tmp_name:
         tmp = Path(tmp_name)
         gnupg_home = tmp / 'gnupg'

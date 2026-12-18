@@ -215,7 +215,7 @@ async def load_vault(settings: Settings) -> LoadResult:
     ------
     RescueError
         If the vault partition of the boot drive is not found or a command fails.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     async with _mounted_read_only(settings) as vault:
         loaded, skipped = await _load_wifi(vault)
         keys, hosts = await _load_ssh(settings, vault)

@@ -597,7 +597,7 @@ async def reset(settings: Settings,
     ------
     SecureBootError
         If keys are missing, the key exchange key is incomplete, or a write fails.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     host = host or os.uname().nodename
     with private_umask():
         return await _reset(settings, vault, host, apply=apply)
@@ -691,7 +691,7 @@ async def append_kek(settings: Settings,
     SecureBootError
         If the certificate is unknown or does not match its pin, the firmware is in Setup Mode,
         the key does not match PK, or the certificate is missing after the write.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     with private_umask():
         return await _append_kek(settings,
                                  pk_key,
@@ -789,7 +789,7 @@ async def enrolled_fingerprints(settings: Settings) -> list[tuple[str, str]]:
     ------
     SecureBootError
         If an enrolled signature list is truncated.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     enrolled: list[tuple[str, str]] = []
     async with anyio.TemporaryDirectory() as tmp:
         cert = anyio.Path(tmp) / 'cert.der'

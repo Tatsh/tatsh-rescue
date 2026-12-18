@@ -262,7 +262,7 @@ async def rehearse_write(settings: Settings,
         If there is no build to write.
     WriteError
         If the drive is unsuitable.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     manifest = await read_manifest(settings)
     drives = settings.drives
     out = settings.build.out_dir
@@ -340,7 +340,7 @@ async def write_drive(settings: Settings,
         If a partition of the drive does not appear after partitioning.
     WriteError
         If the drive is unsuitable or erasing is declined.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     manifest = await read_manifest(settings)
     _check(settings, drive, image=image)
     if not has_rescue_layout(drive, settings.drives):
@@ -394,7 +394,7 @@ async def attach_test_image(settings: Settings,
     ------
     DriveNotFound
         If the loop device is not found after it is attached.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     image = anyio.Path(settings.vm.test_image)
     owner = (f'{uid}:{gid}' if not read_only and (uid := os.environ.get('SUDO_UID')) and
              (gid := os.environ.get('SUDO_GID')) else None)

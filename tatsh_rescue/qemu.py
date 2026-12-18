@@ -213,7 +213,7 @@ class QMP:
         ------
         OSError
             If the socket does not accept connections.
-        """  # ruff: ignore[docstring-extraneous-exception]
+        """  # ruff: ignore[extraneous-docstring-exception]
         async with await anyio.connect_unix(path) as stream:
             qmp = cls(stream)
             await qmp._message()

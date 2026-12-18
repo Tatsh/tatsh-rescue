@@ -103,7 +103,7 @@ async def vm_info(name: str) -> dict[str, str] | None:
     ------
     CommandTimedOut
         If a ``VBoxManage`` call does not finish within :py:data:`VBOXMANAGE_TIMEOUT` seconds.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     if f'"{name}" {{' not in await _vbox('list', 'vms'):
         return None
     info: dict[str, str] = {}
@@ -134,7 +134,7 @@ async def ensure_vm(settings: Settings) -> Path:
         If a ``VBoxManage`` call does not finish within :py:data:`VBOXMANAGE_TIMEOUT` seconds.
     VMError
         If the machine is running.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     name = settings.vm.name
     if (info := await vm_info(name)) is None:
         await _vbox('createvm', '--name', name, '--ostype', settings.vm.os_type, '--register')
@@ -174,7 +174,7 @@ async def configure_nvram(settings: Settings, lists: Mapping[str, bytes]) -> Non
         If a ``VBoxManage`` call does not finish within :py:data:`VBOXMANAGE_TIMEOUT` seconds.
     VMError
         If a variable does not take the new value.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     name = settings.vm.name
     try:
         await _vbox('modifynvram', name, 'listvars', quiet=True)
@@ -231,7 +231,7 @@ async def attach_disk(settings: Settings, vm_dir: Path, target: Path, *, device:
         If a ``VBoxManage`` call does not finish within :py:data:`VBOXMANAGE_TIMEOUT` seconds.
     VMError
         If the size of the target is not a multiple of 512.
-    """  # ruff: ignore[docstring-extraneous-exception]
+    """  # ruff: ignore[extraneous-docstring-exception]
     name = settings.vm.name
     if device:
         size = int(await output('blockdev', '--getsize64', str(target)))

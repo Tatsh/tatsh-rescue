@@ -207,7 +207,7 @@ def _require_root() -> None:
 def _enable_debug(
         ctx: click.Context,
         _: click.Parameter,
-        value: bool  # ruff: ignore[boolean-type-hint-positional-argument]
+        value: bool  # ruff: ignore[boolean-annotated-positional-parameter]
 ) -> None:
     if value:
         ctx.find_root().params['debug'] = True
