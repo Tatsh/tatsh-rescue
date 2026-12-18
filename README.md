@@ -6,7 +6,7 @@
 [![PyPI - Version](https://img.shields.io/pypi/v/tatsh-rescue)](https://pypi.org/project/tatsh-rescue/)
 [![GitHub tag (with filter)](https://img.shields.io/github/v/tag/Tatsh/tatsh-rescue)](https://github.com/Tatsh/tatsh-rescue/tags)
 [![License](https://img.shields.io/github/license/Tatsh/tatsh-rescue)](https://github.com/Tatsh/tatsh-rescue/blob/master/LICENSE.txt)
-[![GitHub commits since latest release (by SemVer including pre-releases)](https://img.shields.io/github/commits-since/Tatsh/tatsh-rescue/v0.0.0/master)](https://github.com/Tatsh/tatsh-rescue/compare/v0.0.0...master)
+[![GitHub commits since latest release (by SemVer including pre-releases)](https://img.shields.io/github/commits-since/Tatsh/tatsh-rescue/v0.0.1/master)](https://github.com/Tatsh/tatsh-rescue/compare/v0.0.1...master)
 [![CodeQL](https://github.com/Tatsh/tatsh-rescue/actions/workflows/codeql.yml/badge.svg)](https://github.com/Tatsh/tatsh-rescue/actions/workflows/codeql.yml)
 [![QA](https://github.com/Tatsh/tatsh-rescue/actions/workflows/qa.yml/badge.svg)](https://github.com/Tatsh/tatsh-rescue/actions/workflows/qa.yml)
 [![Tests](https://github.com/Tatsh/tatsh-rescue/actions/workflows/tests.yml/badge.svg)](https://github.com/Tatsh/tatsh-rescue/actions/workflows/tests.yml)

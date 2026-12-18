@@ -27,28 +27,25 @@ level margin: \\n[rst2man-indent\\n[rst2man-indent-level]]
 .\" new: \\n[rst2man-indent\\n[rst2man-indent-level]]
 .in \\n[rst2man-indent\\n[rst2man-indent-level]]u
 ..
-.TH "TATSH-RESCUE" "1" "Dec 18, 2026" "0.0.0" "tatsh-rescue"
+.TH "TATSH-RESCUE" "1" "Dec 18, 2026" "0.0.1" "tatsh-rescue"
 .SH NAME
-tatsh-rescue \- tatsh-rescue v0.0.0
+tatsh-rescue \- tatsh-rescue v0.0.1
 .sp
 \fBtatsh\-rescue\fP builds a small Gentoo rescue system, signs it for Secure Boot, and writes it to a
 USB drive that also has an encrypted vault with the recovery material of your machines (LUKS
 headers, partition tables, Secure Boot keys, SSH host keys, Wi\-Fi profiles). The same command
 updates the drive, saves each machine into the vault, mounts the vault on a running machine,
-manages the shared Secure Boot keys, and boots the drive in QEMU or VirtualBox to check that
-everything works.
+manages the shared Secure Boot keys, and boots the drive in QEMU or VirtualBox to run a self\-test.
 .sp
-The generated rescue system supports systemd only. Its Portage profile, initrd, services, and
-login hooks are built for systemd, and an OpenRC profile is not supported.
+The generated rescue system supports systemd only.
 .sp
 Everything that differs between users (drive serial number, host names, packages, Portage and
 dracut options, bash settings, SSH hosts, key names, and paths) comes from the configuration file.
 Copies of the drive made with \fBdd\fP work the same way as the original.
 .SH GETTING STARTED
 .sp
-This page goes from an empty setup to a tested rescue drive. One machine, the \fIseeding machine\fP,
-builds the system and creates the shared keys. Every other machine only saves its recovery
-material into the vault.
+One machine, the \fIseeding machine\fP, builds the system and creates the shared keys. Every other
+machine only saves its recovery material into the vault.
 .SS Requirements
 .sp
 The seeding machine is a Linux system with these programs:
@@ -73,12 +70,24 @@ QEMU with OVMF (edk2), or VirtualBox, for the test machine.
 Run every command as your user. Steps that need root run themselves again through \fBsudo\fP\&.
 .SS Installation
 .sp
-From a checkout of the repository:
+From PyPI:
 .INDENT 0.0
 .INDENT 3.5
 .sp
 .EX
-uv tool install .
+pip install tatsh\-rescue
+.EE
+.UNINDENT
+.UNINDENT
+.sp
+On Gentoo, from \X'tty: link https://github.com/Tatsh/tatsh-overlay'\fI\%tatsh\-overlay\fP\X'tty: link':
+.INDENT 0.0
+.INDENT 3.5
+.sp
+.EX
+eselect repository enable tatsh\-overlay
+emerge \-\-sync tatsh\-overlay
+emerge tatsh\-rescue
 .EE
 .UNINDENT
 .UNINDENT
@@ -96,7 +105,7 @@ tatsh\-rescue secureboot keys \-\-apply
 .UNINDENT
 .sp
 The keys go to \fBsync\-vault.shared\-dir\fP (\fB/var/lib/tatsh\-rescue/keys\fP by default). The recovery
-key signs only the boot files of the rescue drive, never the kernel of a machine.
+key signs only the boot files of the rescue drive.
 \fI\%Secure Boot keys\fP describes how each machine is moved to these keys.
 .sp
 Create the SSH key the rescue system logs in to other machines with:
@@ -183,8 +192,7 @@ Command line options of the command that uses the setting.
 The file has one table per section (\fB[build]\fP, \fB[image]\fP, and so on). Keys and table names use
 hyphens between words (\fBwork\-dir\fP, \fB[secure\-boot]\fP). Tables are merged key by key with the
 defaults. A list replaces the default list. An unknown key or an invalid value stops every command
-with a message. \fBtatsh\-rescue config\fP displays the settings in effect as JSON, and its output is a
-complete reference of the current values.
+with a message. \fBtatsh\-rescue config\fP displays the settings in effect as JSON.
 .sp
 When a command runs itself again as root, it passes the resolved settings in a private temporary
 file. The root process does not read your configuration file.
@@ -193,7 +201,7 @@ Inside the rescue system, the build installs the settings as \fB/etc/tatsh\-resc
 Commands use that file when there is no configuration file.
 .SS Paths
 .sp
-Generated files go to state directories, never next to the configuration:
+Generated files go to state directories:
 .INDENT 0.0
 .IP \(bu 2
 \fB~/.local/state/tatsh\-rescue/\fP for files your user creates (the SSH known hosts file, the
@@ -674,7 +682,7 @@ or when two matches have the same name. A name with a backslash or a newline is 
 has the copies in \fB/usr/share/tatsh\-rescue/root\fP, and systemd\-tmpfiles copies them into \fB/root\fP
 at each boot. Changes to the copies in \fB/root\fP last until the next shutdown.
 .sp
-The root image on the drive is not encrypted. Put secrets in the vault, not in \fB/root\fP\&.
+The root image on the drive is not encrypted. Put secrets in the vault.
 .SS Loading the vault at login
 .sp
 The first interactive root login of each boot runs \fBtatsh\-rescue rescue login\fP\&. It reports
@@ -693,8 +701,8 @@ The SSH keys listed in \fBimage.ssh\-keys\fP are copied from \fBimage.vault\-ssh
 A \fBknown_hosts\fP file is built from the SSH host keys of every machine in the vault.
 .UNINDENT
 .sp
-The vault is opened read\-only and closed again. The vault of another drive that is plugged in is
-never used. The command finds the drive that systemd\-boot started from.
+The vault is opened read\-only and closed again. The command uses the vault of the drive that
+systemd\-boot started from.
 .sp
 The same steps are available as commands:
 .INDENT 0.0
@@ -799,9 +807,9 @@ The first \fBwrite\fP to a new image prompts for the serial number \fBtest\-imag
 passphrase.
 .SS Checks
 .sp
-The machine trusts exactly the Secure Boot keys of the machine that runs the test. PK, KEK, db,
-and dbx are copied into the NVRAM of the test machine, and Secure Boot is turned on. A rescue
-system that boots therefore has signatures this machine accepts.
+PK, KEK, db, and dbx of the machine that runs the test are copied into the NVRAM of the test
+machine, and Secure Boot is turned on. A rescue system that boots in the test therefore boots with
+Secure Boot on this machine.
 .sp
 The self\-test checks:
 .INDENT 0.0
@@ -858,9 +866,8 @@ self\-test) is Python as well. Shell remains only where a shell must evaluate th
 \fBeval \(dq$(tatsh\-rescue rescue login)\(dq\fP in the login profile.
 .sp
 Every file installed into the image is generated from settings by \fI\%tatsh_rescue.render\fP\&.
-There are no fixed copies of \fBmake.conf\fP, \fBdracut.conf\fP, unit files, or \fBbashrc\fP\&. Optional
-parts (automatic login, read\-only ESP, \fBdig\fP, SSH host blocks, console log level, memtest86+)
-are installed only when enabled and removed from an existing chroot when disabled.
+Optional parts (automatic login, read\-only ESP, \fBdig\fP, SSH host blocks, console log level,
+memtest86+) are installed only when enabled and removed from an existing chroot when disabled.
 .SS One drive
 .sp
 The tool assumes a single rescue drive and finds it by its partition names. Copies made with

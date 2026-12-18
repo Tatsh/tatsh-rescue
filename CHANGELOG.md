@@ -9,12 +9,14 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [unreleased]
 
+## [0.0.1] - 2026-12-18
+
 ### Added
 
-- `build` creates a verified Gentoo stage3 chroot, packages, a dm-verity root image, and a unified
-  kernel image, systemd-boot, and memtest86+ signed with the recovery key. Every file in the image
-  is generated from settings, and this program is installed into the image. The image supports
-  systemd only.
+- `build` creates a verified Gentoo stage3 chroot, packages, a dm-verity root image, a unified
+  kernel image, systemd-boot, and memtest86+. The recovery key signs the unified kernel image,
+  systemd-boot, and memtest86+. Every file in the image is generated from settings, and this program
+  is installed into the image. The image supports systemd only.
 - `write` writes the rescue layout to a USB drive or the test image, with in-place updates that do
   not change the vault. The drive is found by its partition names, and copies made with `dd` work
   the same.
@@ -31,7 +33,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   keyring passphrases.
 - `secureboot keys`, `secureboot reset`, and `secureboot find-keys` manage shared Secure Boot keys.
 - `secureboot append-kek` appends a pinned certificate (the Microsoft KEK 2K CA 2023 by default) to
-  the KEK of a machine with its own PK.
+  the KEK of a machine with a machine-specific PK.
 - `ssh-key` creates the passphrase-protected SSH key of the rescue drive and exports its public
   key.
 - `rescue load`, `rescue login`, `rescue vault open`, `rescue vault close`, `rescue dig`, and
@@ -44,12 +46,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Bash script files from `image.bash.files` appended to the bash settings of the rescue system.
 - Step checklist with a spinner on a terminal, and time limits for commands that can stop
   responding.
-- Settings from defaults, `config.toml`, and command line options.
+- Settings from defaults, `config.toml`, and command-line options.
 - Python 3.11 to 3.14.
 
-## [0.0.1] - 2026-00-00
-
-First version.
-
-[unreleased]: https://github.com/Tatsh/tatsh-rescue/compare/v0.0.0...HEAD
-[0.0.1]: https://github.com/Tatsh/tatsh-rescue/releases/tag/v0.0.0
+[unreleased]: https://github.com/Tatsh/tatsh-rescue/compare/v0.0.1...HEAD
+[0.0.1]: https://github.com/Tatsh/tatsh-rescue/releases/tag/v0.0.1

@@ -62,7 +62,7 @@ license = "MIT"
 name = "tatsh-rescue"
 readme = "README.md"
 requires-python = ">=3.11.5,<4.0"
-version = "0.0.0"
+version = "0.0.1"
 
 [[project.authors]]
 email = "audvare@gmail.com"

@@ -16,8 +16,8 @@
       :target: https://github.com/Tatsh/tatsh-rescue/blob/master/LICENSE.txt
       :alt: License
 
-   .. image:: https://img.shields.io/github/commits-since/Tatsh/tatsh-rescue/v0.0.0/master
-      :target: https://github.com/Tatsh/tatsh-rescue/compare/v0.0.0...master
+   .. image:: https://img.shields.io/github/commits-since/Tatsh/tatsh-rescue/v0.0.1/master
+      :target: https://github.com/Tatsh/tatsh-rescue/compare/v0.0.1...master
       :alt: GitHub commits since latest release (by SemVer including pre-releases)
 
    .. image:: https://github.com/Tatsh/tatsh-rescue/actions/workflows/codeql.yml/badge.svg

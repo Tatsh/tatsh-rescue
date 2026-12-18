@@ -6,7 +6,7 @@ local utils = import 'utils.libjsonnet';
   description: 'Build, write, maintain, and test a signed Gentoo and systemd rescue drive with an encrypted key vault.',
   keywords: ['dm-verity', 'gentoo', 'luks', 'rescue', 'secure boot', 'systemd', 'virtualbox'],
   project_name: 'tatsh-rescue',
-  version: '0.0.0',
+  version: '0.0.1',
   want_main: true,
   want_flatpak: false,
   want_snap: false,
