@@ -55,6 +55,14 @@ def runner() -> CliRunner:
 
 
 @pytest.fixture(autouse=True)
+def isolated_cache(tmp_path_factory: pytest.TempPathFactory,
+                   monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path_factory.mktemp('cache')
+    monkeypatch.setattr('platformdirs.user_cache_path', lambda *_, **__: path)
+    return path
+
+
+@pytest.fixture(autouse=True)
 def isolated_config(tmp_path_factory: pytest.TempPathFactory,
                     monkeypatch: pytest.MonkeyPatch) -> Path:
     path = tmp_path_factory.mktemp('config') / 'config.toml'
