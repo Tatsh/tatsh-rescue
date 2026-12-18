@@ -48,10 +48,20 @@ with `dd` to make a spare.
 
 ## Installation
 
-From a checkout of the repository:
+### Pip
 
 ```shell
-uv tool install .
+pip install tatsh-rescue
+```
+
+### Gentoo
+
+Add my overlay and install:
+
+```shell
+eselect repository enable tatsh-overlay
+emerge --sync tatsh-overlay
+emerge tatsh-rescue
 ```
 
 ## Examples
@@ -92,5 +102,5 @@ checklist of steps. Add `-d` to any command for debug logs.
 
 ## Documentation
 
-The guide includes a reference for every command and setting. Build it with `yarn gen-docs` and
-open `docs/_build/html/index.html`.
+The [guide](https://tatsh-rescue.readthedocs.io/) includes a reference for every command and
+setting.

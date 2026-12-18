@@ -24,11 +24,19 @@ Run every command as your user. Steps that need root run themselves again throug
 Installation
 ------------
 
-From a checkout of the repository:
+From PyPI:
 
 .. code-block:: shell
 
-   uv tool install .
+   pip install tatsh-rescue
+
+On Gentoo, from `tatsh-overlay <https://github.com/Tatsh/tatsh-overlay>`_:
+
+.. code-block:: shell
+
+   eselect repository enable tatsh-overlay
+   emerge --sync tatsh-overlay
+   emerge tatsh-rescue
 
 Shared keys
 -----------

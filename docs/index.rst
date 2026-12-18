@@ -102,6 +102,12 @@ Commands
    .. automodule:: tatsh_rescue.update
       :members:
 
+   .. automodule:: tatsh_rescue.main
+      :members: IMAGE_SETTINGS_PATH
+
+   .. automodule:: tatsh_rescue.typing
+      :members:
+
    .. automodule:: tatsh_rescue.privilege
       :members:
 
